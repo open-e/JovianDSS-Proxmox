@@ -57,6 +57,9 @@ Install the latest plugin on all nodes in the cluster by running the following c
 curl -fsSL https://raw.githubusercontent.com/open-e/JovianDSS-Proxmox/main/install.pl | perl - --all-nodes --restart
 ```
 
+Install the same version of the plugin on every node of the cluster.
+With `--all-nodes`, the script installs one version on all of them.
+
 It is IMPORTANT to remember that the install.pl script with `--restart` should NOT be called from the Proxmox Web UI as `--restart` will restart the shell interfaces provided by the Proxmox Web UI.
 
 For `single node` install, `pre-release` installs, version checks, downgrade and plugin removal instructions, please refer to the [plugin installation guide](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-installation-and-updating) and [installation script](https://github.com/open-e/JovianDSS-Proxmox/wiki/Installation-script) guide.
@@ -97,7 +100,7 @@ Below are explanations for each parameter used in the command above:
 - **storage_pool_name** (`jdss-Pool-0`) - Name as it appears in Proxmox VE UI and CLI (choose something concise)
 - [pool_name](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#pool_name) - Pool name that exists on your Open-E JovianDSS storage system (e.g., `Pool-0`)
 - [user_name](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#user_name)/[user_password](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#user_password) - Credentials configured in JovianDSS REST API settings. Both of them must be identical across all nodes in the [High Availability Cluster](https://www.open-e.com/products/open-e-joviandss/open-e-joviandss-advanced-metro-high-availability-cluster-feature-pack/) that share same [pool_name](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#pool_name) for failover to function correctly
-- [content](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#content) - Types of data to store (`images` for VM disks, `rootdir` for containers)
+- [content](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#content) - Types of data to store (`images` for VM disks, `rootdir` for containers). From libpve-storage-perl 9.1.17 on, `vm-vol`, `vm-state` and `ct-vol` limit a storage to VM disks, VM states or container volumes.
 - [ssl_cert_verify](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#ssl_cert_verify) - Set to `0` to accept self-signed certificates
 - [control_addresses](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration#control_addresses) - A comma-separated list of VIP addresses used for communication with the JovianDSS REST API.
 It is recommended to have `control_addresses` as VIPs, as this is required for the [High Availability Cluster feature](https://www.open-e.com/products/open-e-joviandss/open-e-joviandss-advanced-metro-high-availability-cluster-feature-pack/) to function properly.

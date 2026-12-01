@@ -9,6 +9,7 @@ Virtual machines and containers gain access to fast, reliable storage with built
 JovianDSS delivers enterprise-class High Availability with redundant storage controllers and automatic failover; combined with Proxmox's own HA for virtual machines, this protects both the storage and virtualization layers.
 
 Deployment is simple — a [single install script](https://github.com/open-e/JovianDSS-Proxmox/wiki/Installation-script) sets up the plugin across all nodes in your cluster, or it can be [installed manually](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-installation-and-updating).
+Install the same version of the plugin on every node of the cluster.
 
 
 ## Documentation
@@ -38,7 +39,8 @@ For a full list of topics, visit the
 
 | Feature                                                              | iSCSI Plugin                                                                     | NFS Plugin |
 |----------------------------------------------------------------------|----------------------------------------------------------------------------------| -----------|
-| Proxmox VE Content                                                   | `images`, `rootdir`                                                              | `images`, `rootdir`, `vztmpl`, `iso`, `backup`, `snippets`, `import` |
+| Lowest Proxmox VE release                                            | 8 (libpve-storage-perl 8.0.0~1)                                                  | 8 (libpve-storage-perl 8.0.0~1) |
+| Proxmox VE Content                                                   | `images`, `rootdir`, `vm-vol`, `vm-state`, `ct-vol`                              | `images`, `rootdir`, `vm-vol`, `vm-state`, `ct-vol`, `vztmpl`, `iso`, `backup`, `snippets`, `import` |
 | Storage layout                                                       | :white_check_mark: Each VM/CT virtual disk is stored on its own dedicated volume | :white_check_mark: A single ZFS dataset stores all Proxmox VE resources, including VM images, container volumes, and ISO files |
 | Snapshots                                                            | :white_check_mark: Each volume maintains its own set of snapshots                | :white_check_mark: The JovianDSS `dataset` holds snapshots for all resources associated with it |
 | Volume operations (rollback, cloning, move between guests, resizing) | :white_check_mark:                                                               | :white_check_mark: |

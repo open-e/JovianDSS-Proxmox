@@ -4,6 +4,10 @@ The JovianDSS Proxmox plugin can be deployed using the automated installation sc
 
 **Important**  
 The JovianDSS plugin **must** be installed on **every** Proxmox VE node in your cluster.
+Install the same version of the plugin on every node.
+
+The plugin runs on Proxmox VE 8 and later: libpve-storage-perl 8.0.0~1 is the lowest release it supports.
+On Proxmox VE 7 the plugin stops `PVE::Storage` from loading, and with it the node's API and web UI once they restart.
 
 ## Automated Installation (Recommended)
 
@@ -150,6 +154,22 @@ Removing JovianDSS Proxmox plugin:
 make uninstall
 ```
 
+
+## Updating a cluster
+
+Every node of a cluster has to run the same plugin release, 1.2.0 or later.
+A cluster with mixed plugin releases is not supported.
+Update the plugin on all nodes, for example with the `--all-nodes` option of the installation script.
+
+From release 1.2.0, a storage can be limited to VM disks, VM states or container volumes, with the content types `vm-vol`, `vm-state` and `ct-vol`.
+These content types need libpve-storage-perl 9.1.17 on every node.
+Before a storage is limited to one of them, every node also needs pve-manager 9.2.29 and this plugin, 1.2.0 or later.
+pve-storage itself refuses to add one of them to a storage while any node runs a pve-manager older than 9.2.29.
+
+A node that still runs an older plugin cannot read a storage limited in this way:
+
+- it leaves such an NFS storage out of its storage configuration;
+- it gives such an iSCSI storage no content type.
 
 ## Configuration
 
