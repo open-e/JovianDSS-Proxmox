@@ -89,6 +89,25 @@ sub plugindata {
         'sensitive-properties' => {
             'user_password' => 1,
         },
+        # hashes like 'sensitive-properties': a list makes pve-storage skip
+        # the plugin's metadata, and the type drops out of the web UI's Add menu
+        'advanced-properties' => {
+            map { $_ => 1 } qw(bwlimit control_port debug log_file)
+        },
+        'hidden-properties' => {
+            map { $_ => 1 } qw(
+              server
+              jdssc_general_lock_type jdssc_general_lock_path
+              jdssc_general_lock_acquire_timeout jdssc_general_lock_hold_timeout
+              jdssc_info_lock_type jdssc_info_lock_path
+              jdssc_info_lock_acquire_timeout jdssc_info_lock_hold_timeout
+              jdssc_rest_connect_timeout jdssc_rest_read_timeout
+              jdssc_rest_request_send_cycle_attempts
+              jdssc_rest_request_send_cycle_delay
+              jdssc_rest_send_retry_on_decode_error_attempts
+            )
+        },
+        meta => { 'display-name' => 'Open-E JovianDSS NFS' },
     };
 }
 

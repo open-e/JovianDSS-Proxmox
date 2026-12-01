@@ -1232,63 +1232,75 @@ sub safe_var_print {
 sub lock_properties {
     return {
         jdssc_general_lock_type => {
+            title       => "General Lock Scope",
             description => "Scope of the general-tier jdssc lock",
             type        => 'string',
             enum        => [ 'node', 'cluster' ],
         },
         jdssc_general_lock_path => {
+            title       => "General Lock Directory",
             description => "Directory override for the general-tier jdssc lock"
                          . " (must suit the chosen type's backend)",
             type        => 'string',
         },
         jdssc_general_lock_acquire_timeout => {
+            title       => "General Lock Wait",
             description => "Seconds to wait to acquire the general-tier jdssc lock",
             type        => 'integer',
             minimum     => 1,
         },
         jdssc_general_lock_hold_timeout => {
+            title       => "General Lock Hold Limit",
             description => "Hold cap in seconds for the general-tier jdssc lock"
                          . " (0 disables the wall-clock deadline)",
             type        => 'integer',
             minimum     => 0,
         },
         jdssc_info_lock_type => {
+            title       => "Info Lock Scope",
             description => "Scope of the info-tier jdssc lock",
             type        => 'string',
             enum        => [ 'node', 'cluster' ],
         },
         jdssc_info_lock_path => {
+            title       => "Info Lock Directory",
             description => "Directory override for the info-tier jdssc lock"
                          . " (must suit the chosen type's backend)",
             type        => 'string',
         },
         jdssc_info_lock_acquire_timeout => {
+            title       => "Info Lock Wait",
             description => "Seconds to wait to acquire the info-tier jdssc lock",
             type        => 'integer',
             minimum     => 1,
         },
         jdssc_info_lock_hold_timeout => {
+            title       => "Info Lock Hold Limit",
             description => "Hold cap in seconds for the info-tier jdssc lock"
                          . " (0 disables the wall-clock deadline)",
             type        => 'integer',
             minimum     => 0,
         },
         multipath_lock_type => {
+            title       => "Multipath Lock Scope",
             description => "Scope of the multipath host-device-command lock",
             type        => 'string',
             enum        => [ 'node', 'cluster' ],
         },
         multipath_lock_path => {
+            title       => "Multipath Lock Directory",
             description => "Directory override for the multipath lock"
                          . " (must suit the chosen type's backend)",
             type        => 'string',
         },
         multipath_lock_acquire_timeout => {
+            title       => "Multipath Lock Wait",
             description => "Seconds to wait to acquire the multipath lock",
             type        => 'integer',
             minimum     => 1,
         },
         multipath_lock_hold_timeout => {
+            title       => "Multipath Lock Hold Limit",
             description => "Hold cap in seconds for the multipath lock"
                          . " (0 disables the wall-clock deadline)",
             type        => 'integer',
