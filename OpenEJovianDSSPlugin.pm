@@ -128,9 +128,12 @@ sub plugindata {
     return {
         content => [
             {
-                images  => 1,
-                rootdir => 1,
-                none    => 1
+                images     => 1,
+                rootdir    => 1,
+                none       => 1,
+                'vm-vol'   => 1,
+                'vm-state' => 1,
+                'ct-vol'   => 1,
             },
             { images => 1, rootdir => 1 }
         ],
@@ -1788,8 +1791,11 @@ sub activate_storage {
     return undef if !defined( $ctx->{scfg}{content} );
 
     my %supported_content = (
-                images  => 1,
-                rootdir => 1
+                images     => 1,
+                rootdir    => 1,
+                'vm-vol'   => 1,
+                'vm-state' => 1,
+                'ct-vol'   => 1,
             );
 
     my $enabled_content = get_content($ctx);
