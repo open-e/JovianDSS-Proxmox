@@ -198,6 +198,8 @@ sub _path {
 sub volume_snapshot_mount_private_path {
     my ( $class, $scfg, $vtype, $vmid, $name, $snapname ) = @_;
 
+    # every guest type lives under 'images', as in pve-storage's get_subdir
+    $vtype = 'images' if guest_vtype_is($vtype);
     my $vtype_subdirs = $class->get_vtype_subdirs();
 
     die "unknown vtype '$vtype'\n" if !exists($vtype_subdirs->{$vtype});
@@ -588,6 +590,7 @@ sub _volume_snapshot_rollback {
             };
 
             # --- walk the expected path one level at a time --------------
+            $vtype = 'images' if guest_vtype_is($vtype);
             my $vtype_subdirs = $class->get_vtype_subdirs();
             my $subdir = ( $scfg->{"content-dirs"} // {} )->{$vtype}
                          // $vtype_subdirs->{$vtype} // $vtype;
