@@ -110,7 +110,7 @@ my $PLUGIN_VERSION = '1.1.1-pre1-0';
 
 sub api {
     my $supported_apiver_min = 9;
-    my $supported_apiver_max = 15;
+    my $supported_apiver_max = 17;
 
     my $api_ver = PVE::Storage::APIVER;
 
