@@ -417,7 +417,7 @@ sub _path {
 
     my $path = undef;
 
-    if ( $vtype eq "images" ) {
+    if ( guest_vtype_is($vtype) ) {
         my $til = lun_record_local_get_info_list( $ctx, $volname_clustered, $snapname );
 
         unless (@$til) {
@@ -674,7 +674,7 @@ sub volume_import {
     # caller passed.
     my ( $vtype, $name, $vmid ) = $class->parse_volname($volname);
 
-    if ( $vtype ne 'images' ) {
+    if ( !guest_vtype_is($vtype) ) {
         die "cannot import volume type '${vtype}'\n";
     }
 
@@ -1299,7 +1299,7 @@ sub _free_image {
     debugmsg( $ctx, "debug",
         "Deleting volume ${volname} format ${format} start" );
 
-    if ( 'images' cmp "$vtype" ) {
+    if ( !guest_vtype_is($vtype) ) {
         return $class->SUPER::free_image( $storeid, $scfg, $volname, $isBase,
             $format );
     }
@@ -1667,7 +1667,7 @@ sub volume_size_info {
     my ( $vtype, $name, $vmid, $parent ) = $class->parse_volname($volname);
 
 
-    if ( 'images' cmp "$vtype" ) {
+    if ( !guest_vtype_is($vtype) ) {
         return $class->SUPER::volume_size_info( $scfg, $storeid, $volname,
             $timeout );
     }
@@ -1860,7 +1860,7 @@ sub _activate_volume {
     my ( $vtype, $name, $vmid ) = $class->parse_volname($volname);
     my $volname_clustered = OpenEJovianDSS::Common::volume_name_clustered( $ctx, $volname );
 
-    return 0 if ( 'images' ne "$vtype" );
+    return 0 if !guest_vtype_is($vtype);
 
     my $til =
       lun_record_local_get_info_list( $ctx,
@@ -1960,7 +1960,7 @@ sub _deactivate_volume {
     my $tgname =
       get_vm_target_group_name( $ctx, $vmid );
 
-    return 0 if ( 'images' ne "$vtype" );
+    return 0 if !guest_vtype_is($vtype);
 
     my $had_lun_record = undef;
     if ( $volname =~ m!^vm-(\d+)-state-(.+)$! ) {
@@ -2149,7 +2149,7 @@ sub parse_volname {
     }
 
     if ( $volname =~ m/^((base-(\d+)-\S+)\/)?((base)?(vm)?-(\d+)-\S+)$/ ) {
-        return ( 'images', $4, $7, $2, $3, $5, 'raw' );
+        return ( guest_vtype_for( $class, 'raw', $4 ), $4, $7, $2, $3, $5, 'raw' );
     }
     elsif ( $volname =~ m!^iso/([^/]+$iso_re)$! ) {
         return ( 'iso', $1 );
