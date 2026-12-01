@@ -44,6 +44,9 @@ our @EXPORT_OK = qw(
 
   new_ctx
 
+  guest_vtype_is
+  guest_vtype_for
+
   block_device_path_from_lun_rec
   block_device_path_from_rest
 
@@ -340,6 +343,29 @@ sub get_default_jdssc_rest_request_send_cycle_delay {
 
 sub get_default_jdssc_rest_send_retry_on_decode_error_attempts {
     return DEFAULT_JDSSC_REST_SEND_RETRY_ON_DECODE_ERROR_ATTEMPTS;
+}
+
+# guest_vtype_is($vtype)
+#   True for a type of a guest volume: 'images', and from storage API 17 on
+#   'vm-vol', 'vm-state' and 'ct-vol'. False for 'rootdir', as in pve-storage.
+#   A pve-storage below 9.1.17 has no is_guest_vtype; there only 'images' is.
+sub guest_vtype_is {
+    my ($vtype) = @_;
+    return 0 if !defined($vtype);
+    return PVE::Storage::Common::is_guest_vtype($vtype) ? 1 : 0
+      if defined(&PVE::Storage::Common::is_guest_vtype);
+    return $vtype eq 'images' ? 1 : 0;
+}
+
+# guest_vtype_for($class, $format, $name)
+#   The type of the guest volume $name, as pve-storage gives it. The base
+#   method answers 'images' itself while the plugin reports a version below
+#   17; a pve-storage below 9.1.17 has no such method.
+sub guest_vtype_for {
+    my ( $class, $format, $name ) = @_;
+    return $class->guest_volume_vtype( $format, $name )
+      if $class->can('guest_volume_vtype');
+    return 'images';
 }
 
 sub get_path {
