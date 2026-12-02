@@ -284,6 +284,23 @@ my ( $err, $report ) = diagnostic_for( 'Test::NFSNoLookup', 'no-such-type' );
 like( $report, qr/subdir 'no-such-type'/,
     'the diagnostic falls back to the name of a type that is not in the table' );
 
+# A path lookup that dies after the clone is shared and mounted: the clone is
+# unmounted and unpublished before the rollback reports the error.
+my @CLEANUP;
+{
+    no warnings qw(redefine once);
+    *OpenEJovianDSS::NFSCommon::snapshot_deactivate = sub { push @CLEANUP, 'deactivate' };
+    *OpenEJovianDSS::NFSCommon::snapshot_unpublish  = sub { push @CLEANUP, 'unpublish' };
+}
+{
+    package Test::NFSPathDies;
+    our @ISA = ('Test::NFS');
+    sub volume_snapshot_mount_private_path { die "path lookup failed\n" }
+}
+my ($path_err) = diagnostic_for( 'Test::NFSPathDies', 'vm-vol' );
+like( $path_err, qr/path lookup failed/, 'a rollback whose path lookup dies reports that error' );
+is( "@CLEANUP", 'deactivate unpublish', 'the clone of the snapshot is unmounted and unpublished' );
+
 print "1..$tests\n";
 if ($failures) {
     print "FAILED $failures/$tests\n";

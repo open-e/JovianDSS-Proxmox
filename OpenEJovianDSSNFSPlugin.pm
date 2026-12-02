@@ -527,16 +527,6 @@ sub _volume_snapshot_rollback {
 
     # Here we have share active and mounted
 
-    my $vol_path = _path($class, $ctx, $volname, undef);
-    my $snap_path = _path($class, $ctx, $volname, $snapname);
-
-    OpenEJovianDSS::Common::debugmsg( $ctx, "debug",
-        "Rollback paths:\n"
-        . "  volume (destination): '${vol_path}'\n"
-        . "  snapshot (source):    '${snap_path}'\n"
-        . "  snapshot exists: " . ( -e $snap_path ? "YES" : "NO" ) . "\n"
-        . "  format: " . ( defined($format) ? $format : "raw" ) . "\n" );
-
     # Log top-level contents of mount point to diagnose structure mismatch
     eval {
         if ( defined($snapmntpath) && opendir( my $dh, $snapmntpath ) ) {
@@ -549,6 +539,18 @@ sub _volume_snapshot_rollback {
     };
 
     eval {
+        # The paths are looked up inside this eval: if a lookup dies, the
+        # cleanup below still unmounts and unpublishes the snapshot's clone.
+        my $vol_path = _path($class, $ctx, $volname, undef);
+        my $snap_path = _path($class, $ctx, $volname, $snapname);
+
+        OpenEJovianDSS::Common::debugmsg( $ctx, "debug",
+            "Rollback paths:\n"
+            . "  volume (destination): '${vol_path}'\n"
+            . "  snapshot (source):    '${snap_path}'\n"
+            . "  snapshot exists: " . ( -e $snap_path ? "YES" : "NO" ) . "\n"
+            . "  format: " . ( defined($format) ? $format : "raw" ) . "\n" );
+
         # Step 2: Physically copy VM/container file from activated snapshot
 
         unless ( -e $snap_path ) {
