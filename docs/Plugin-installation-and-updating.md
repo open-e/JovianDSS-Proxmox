@@ -166,10 +166,14 @@ These content types need libpve-storage-perl 9.1.17 on every node.
 Before a storage is limited to one of them, every node also needs pve-manager 9.2.29 and this plugin, 1.2.0 or later.
 pve-storage itself refuses to add one of them to a storage while any node runs a pve-manager older than 9.2.29.
 
-A node that still runs an older plugin cannot read a storage limited in this way:
+All nodes of a cluster share one storage configuration.
+A node with an older plugin does not know the content types `vm-vol`, `vm-state` and `ct-vol`.
+When a storage is limited to one of them, that node misreads it:
 
-- it leaves such an NFS storage out of its storage configuration;
-- it gives such an iSCSI storage no content type.
+- an NFS storage disappears from that node, and its guests cannot use their volumes there;
+- an iSCSI storage stays, but that node sees no content types on it, and uses it for nothing.
+
+So update the plugin on every node before you limit a storage to one of these content types.
 
 ## Configuration
 
