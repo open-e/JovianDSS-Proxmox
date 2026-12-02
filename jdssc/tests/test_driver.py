@@ -714,3 +714,32 @@ class TestAttachTargetVolumeLunBusy:
 
         with pytest.raises(jexc.JDSSResourceIsBusyException):
             driver._attach_target_volume_lun(TARGET0, VOL, 0)
+
+
+class TestDeleteVolume:
+    """delete_volume: a volume that does not exist counts as deleted."""
+
+    def test_missing_volume_is_already_deleted(self, driver):
+        driver.ra.get_lun.side_effect = jexc.JDSSResourceNotFoundException(res=VOL)
+        driver._delete_volume = MagicMock()
+
+        assert driver.delete_volume("vm-100-disk-0") is None
+        driver.ra.get_lun.assert_called_once_with(VOL)
+        driver._delete_volume.assert_not_called()
+
+    def test_existing_volume_is_deleted(self, driver):
+        driver.ra.get_lun.return_value = {"name": VOL}
+        driver._delete_volume = MagicMock(return_value=None)
+
+        driver.delete_volume("vm-100-disk-0", cascade=True, target_name="vm-100")
+
+        driver._delete_volume.assert_called_once_with(
+            VOL, cascade=True, target_name="vm-100")
+
+    def test_other_errors_are_raised(self, driver):
+        driver.ra.get_lun.side_effect = jexc.JDSSException("appliance down")
+        driver._delete_volume = MagicMock()
+
+        with pytest.raises(jexc.JDSSException):
+            driver.delete_volume("vm-100-disk-0")
+        driver._delete_volume.assert_not_called()
