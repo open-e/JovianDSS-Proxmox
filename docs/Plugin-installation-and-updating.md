@@ -6,9 +6,6 @@ The JovianDSS Proxmox plugin can be deployed using the automated installation sc
 The JovianDSS plugin **must** be installed on **every** Proxmox VE node in your cluster.
 Install the same version of the plugin on every node.
 
-The plugin runs on Proxmox VE 8 and later: libpve-storage-perl 8.0.0~1 is the lowest release it supports.
-On Proxmox VE 7 the plugin stops `PVE::Storage` from loading, and with it the node's API and web UI once they restart.
-
 ## Automated Installation (Recommended)
 
 The easiest way to install the JovianDSS Proxmox plugin is using our automated installation script. This script handles downloading, verification, and installation across all cluster nodes.
