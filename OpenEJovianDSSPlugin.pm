@@ -173,7 +173,7 @@ sub properties {
     return {
         pool_name => {
             title       => "Pool",
-            description => "Pool name",
+            description => "JovianDSS Pool name",
             type        => 'string',
             default     => OpenEJovianDSS::Common::get_default_pool(),
         },
