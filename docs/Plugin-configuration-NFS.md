@@ -21,9 +21,8 @@ channel, credentials and TLS settings. Where they differ:
 - **The pool and dataset come from [export](#export)**, not from a `pool_name`
   property — there is no `pool_name` for this plugin.
 - **More content types.** In addition to `images` and `rootdir`, the NFS plugin
-  supports `vztmpl`, `iso`, `backup`, `snippets` and `import`. From
-  libpve-storage-perl 9.1.17 on, both plugins also support `vm-vol`, `vm-state`
-  and `ct-vol` (see [content](#content)).
+  supports `vztmpl`, `iso`, `backup`, `snippets` and `import`. Both plugins
+  also support `vm-vol`, `vm-state` and `ct-vol` (see [content](#content)).
 - **`raw` is the only supported disk format** (as with the iSCSI plugin).
 
 ## Plugin properties
@@ -98,12 +97,8 @@ directory-storage layout. See the `content-dirs` property under
 [Inherited directory-storage properties](#inherited-directory-storage-properties)
 to override the sub-directory names.
 
-`images` allows every kind of VM volume, and `rootdir` every kind of container volume.
-`vm-vol`, `vm-state` and `ct-vol` limit a storage to one kind.
+`vm-vol`, `vm-state` and `ct-vol` limit a storage to one kind of guest volume.
 Their volumes stay under `images/`, as every guest volume does.
-They need libpve-storage-perl 9.1.17 on every node.
-Before a storage is limited to one of them, every node also needs pve-manager 9.2.29 and this plugin, 1.2.0 or later.
-Every node of a cluster has to run the same plugin release, 1.2.0 or later.
 A cluster with mixed plugin releases is not supported, see [Updating a cluster](Plugin-installation-and-updating#updating-a-cluster).
 
 ### control_addresses

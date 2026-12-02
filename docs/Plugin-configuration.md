@@ -167,11 +167,7 @@ The iSCSI plugin supports these content types:
 
     ct-vol — container volumes only
 
-`images` allows every kind of VM volume, and `rootdir` every kind of container volume.
-`vm-vol`, `vm-state` and `ct-vol` limit a storage to one kind.
-They need libpve-storage-perl 9.1.17 on every node.
-Before a storage is limited to one of them, every node also needs pve-manager 9.2.29 and this plugin, 1.2.0 or later.
-Every node of a cluster has to run the same plugin release, 1.2.0 or later.
+`vm-vol`, `vm-state` and `ct-vol` limit a storage to one kind of guest volume.
 A cluster with mixed plugin releases is not supported, see [Updating a cluster](Plugin-installation-and-updating#updating-a-cluster).
 
 To store other content types on JovianDSS (container templates, ISO images, backups, snippets), use the [JovianDSS NFS plugin](Plugin-configuration-NFS) — see the [NFS Quick Start](Quick-Start-NFS).
