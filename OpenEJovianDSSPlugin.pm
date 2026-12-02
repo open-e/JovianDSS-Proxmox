@@ -211,6 +211,7 @@ sub properties {
             description =>
               'Maximum number of luns assigned to single iSCSI target',
             type    => 'integer',
+            minimum => 1,
             default => OpenEJovianDSS::Common::get_default_luns_per_target(),
         },
         jdssc_timeout => {
@@ -292,6 +293,7 @@ sub properties {
               . "The plugin cuts the timeout of every jdssc call to 117 seconds "
               . "and stops jdssc a second later, so a larger value has no effect.",
             type    => 'integer',
+            minimum => 1,
             default => 118,
         },
         data_copy_bs => {
@@ -314,6 +316,8 @@ sub properties {
             description =>
 "Port number that will be used to send REST request, single for all addresses",
             type    => 'integer',
+            minimum => 1,
+            maximum => 65535,
             default => OpenEJovianDSS::Common::get_default_control_port(),
         },
         data_addresses => {
@@ -327,6 +331,8 @@ sub properties {
             description =>
 "Port number that will be used to transfer storage data(iSCSI data)",
             type    => 'integer',
+            minimum => 1,
+            maximum => 65535,
             default => OpenEJovianDSS::Common::get_default_data_port(),
         },
         block_size => {
