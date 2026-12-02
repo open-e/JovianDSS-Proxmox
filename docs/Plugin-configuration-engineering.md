@@ -13,6 +13,9 @@ and they are all optional. **A storage that sets none of them behaves exactly as
 before they existed** — each property falls back to a built-in default that
 matches the value the plugin previously used internally.
 
+The storage dialog of the web UI leaves every property on this page out, and the iSCSI plugin's `jdssc_timeout` too.
+Set them with `pvesm set <storage_id>`, or in `/etc/pve/storage.cfg`.
+
 Change them only when there is a reason to. The defaults suit a healthy network
 and a responsive appliance; the properties exist for deployments where that is
 not the case — a link that flaps, an appliance under heavy load, or a cluster
@@ -64,13 +67,17 @@ succeeds in seconds rather than failing.
 which kills the `jdssc` process outright — so lengthening the retry properties
 past that timeout will not extend how long an operation actually runs.
 
+`jdssc_timeout` has a hard limit too.
+The plugin cuts the timeout of every `jdssc` call to 117 seconds, and stops `jdssc` a second later, whatever `jdssc_timeout` or `delete_timeout` says.
+So neither has an effect above 117 seconds.
+
 ## Plugin properties
 
 ### jdssc_rest_connect_timeout
 
 **Default**: `5`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Minimum**: `1`
 
@@ -97,7 +104,7 @@ an unanswered connection attempt, so a value above that has no effect.
 
 **Default**: `570`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Minimum**: `1`
 
@@ -123,7 +130,7 @@ transfer fail sooner and move on to the next control address.
 
 **Default**: `17`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Minimum**: `1`
 
@@ -147,7 +154,7 @@ that would succeed shortly after.
 
 **Default**: `3`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Minimum**: `0`
 
@@ -170,7 +177,7 @@ that needs a moment to recover.
 
 **Default**: `5`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Minimum**: `1`
 
@@ -239,6 +246,7 @@ joviandss-nfs: jdss-nfs-Pool-0
 **Note**: raising these values does not extend an operation beyond
 `jdssc_timeout`, which bounds the `jdssc` process independently. Raise that
 property as well if the operation needs longer than its default allows.
+That holds only up to 117 seconds, the limit the plugin puts on every `jdssc` call.
 
 ### Leaving the defaults
 

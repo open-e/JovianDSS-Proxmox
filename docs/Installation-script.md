@@ -16,6 +16,9 @@ Cluster-wide installation can be done by:
 curl -fsSL https://raw.githubusercontent.com/open-e/JovianDSS-Proxmox/main/install.pl | perl - --all-nodes
 ```
 
+Install the same version of the plugin on every node of the cluster.
+With `--all-nodes`, the script installs one version on all of them.
+
 It is recommended to restart the `pvedaemon`, `pvestatd`, `pveproxy`, `pve-ha-lrm` and `pve-ha-crm` services on every Proxmox server where the plugin was installed.
 Automatic restart can be done by adding the `--restart` argument:
 

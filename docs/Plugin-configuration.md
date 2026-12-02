@@ -152,13 +152,23 @@ This allows multiple independent Proxmox clusters to share the same JovianDSS po
 
 **Required**: `True`
 
-**Supported values**: `images` `rootdir`
+**Supported values**: `images` `rootdir` `vm-vol` `vm-state` `ct-vol`
 
-Specifies the types of content stored on this backed. `joviandss` plugin supports only two formats:
+Specifies the types of content stored on this backend.
+The iSCSI plugin supports these content types:
 
     images — VM disk images
 
     rootdir — container root-directory disks
+
+    vm-vol — VM disks only
+
+    vm-state — VM states only, saved by snapshots with RAM and by hibernation
+
+    ct-vol — container volumes only
+
+`vm-vol`, `vm-state` and `ct-vol` limit a storage to one kind of guest volume.
+A cluster with mixed plugin releases is not supported, see [Updating a cluster](Plugin-installation-and-updating#updating-a-cluster).
 
 To store other content types on JovianDSS (container templates, ISO images, backups, snippets), use the [JovianDSS NFS plugin](Plugin-configuration-NFS) — see the [NFS Quick Start](Quick-Start-NFS).
 
@@ -184,7 +194,7 @@ For [JovianDSS High Availability cluster](https://www.open-e.com/products/open-e
 
 **Default**: 82
 
-**Type**: *int*
+**Type**: *integer*
 
 **Required**: `False`
 
@@ -223,7 +233,7 @@ For more information, see the [Networking](https://github.com/open-e/JovianDSS-P
 
 **Default**: 3260
 
-**Type**: *int*
+**Type**: *integer*
 
 **Required**: `False`
 
@@ -243,13 +253,19 @@ Enables verbose logging of plugin operations to the configured [log_file](#log_f
 
 ### delete_timeout
 
-**Default**: `600`
+**Default**: `118`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Required**: `False`
 
-Timeout in seconds for volume delete operations. Increase this if the JovianDSS pool has many dependent snapshots and deletion consistently exceeds the default.
+Timeout in seconds of one attempt to delete a volume.
+When the option is unset, the plugin uses 118 seconds.
+The plugin cuts the timeout of every jdssc call to 117 seconds, and stops jdssc a second later, so a larger value has no effect.
+A delete that takes longer is sent again, up to five times.
+
+The storage dialog of the web UI leaves this option out.
+Set it with `pvesm set <storage_id> --delete_timeout <seconds>`, or in `/etc/pve/storage.cfg`.
 
 ### disable
 
@@ -279,7 +295,7 @@ Specifies the filesystem path where the plugin writes its log output. By default
 
 **Default**: `8`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Required**: `False`
 
@@ -445,6 +461,23 @@ The `user_password` property specifies the JovianDSS REST API password the plugi
 
 Set it with `pvesm add`/`pvesm set --user_password <password>`; the stored value can be read from the `.pw` file above.
 
+
+## The SAN view of Proxmox VE
+
+The SAN panel of a node (Node > SAN) lists the LUNs the node sees.
+It can list an attached JovianDSS LUN as unused when no process holds it open, and offer to wipe it.
+Node > Disks > LVM can also make a volume group on such a LUN if it holds no data.
+Both actions destroy or take over a disk that a VM or a container uses.
+
+A JovianDSS LUN can be recognised by two of its columns:
+
+- its vendor starts with `SCST_`, such as `SCST_BIO`;
+- its target name starts with the storage's [target_prefix](#target_prefix), `iqn.2025-04.proxmox.joviandss.iscsi:` by default.
+
+The SAN panel hides the Vendor and Target/Subsystem columns by default.
+Show them from the menu of a column header.
+
+Do not wipe such a LUN, and do not make a volume group on it.
 
 ## Examples
 

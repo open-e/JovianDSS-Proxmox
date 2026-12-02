@@ -4,6 +4,7 @@ The JovianDSS Proxmox plugin can be deployed using the automated installation sc
 
 **Important**  
 The JovianDSS plugin **must** be installed on **every** Proxmox VE node in your cluster.
+Install the same version of the plugin on every node.
 
 ## Automated Installation (Recommended)
 
@@ -150,6 +151,16 @@ Removing JovianDSS Proxmox plugin:
 make uninstall
 ```
 
+
+## Updating a cluster
+
+Every node of a cluster has to run the same plugin release, 1.2.0 or later.
+A cluster with mixed plugin releases is not supported.
+Update the plugin on all nodes, for example with the `--all-nodes` option of the installation script.
+
+A storage can be limited to VM disks, VM states or container volumes, with the content types `vm-vol`, `vm-state` and `ct-vol`.
+
+Before you limit a storage this way, see [Best Practices](Best-Practices#storages-limited-to-vm-disks-vm-states-or-container-volumes).
 
 ## Configuration
 

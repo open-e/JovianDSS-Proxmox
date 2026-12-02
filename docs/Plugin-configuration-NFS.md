@@ -21,7 +21,8 @@ channel, credentials and TLS settings. Where they differ:
 - **The pool and dataset come from [export](#export)**, not from a `pool_name`
   property — there is no `pool_name` for this plugin.
 - **More content types.** In addition to `images` and `rootdir`, the NFS plugin
-  supports `vztmpl`, `iso`, `backup`, `snippets` and `import`.
+  supports `vztmpl`, `iso`, `backup`, `snippets` and `import`. Both plugins
+  also support `vm-vol`, `vm-state` and `ct-vol` (see [content](#content)).
 - **`raw` is the only supported disk format** (as with the iSCSI plugin).
 
 ## Plugin properties
@@ -75,7 +76,7 @@ The practical consequences:
 
 **Required**: `True`
 
-**Supported values**: `images` `rootdir` `vztmpl` `iso` `backup` `snippets` `import`
+**Supported values**: `images` `rootdir` `vztmpl` `iso` `backup` `snippets` `import` `vm-vol` `vm-state` `ct-vol`
 
 The content types stored on this share:
 
@@ -86,12 +87,19 @@ The content types stored on this share:
 - `backup` — vzdump backup archives
 - `snippets` — hook scripts / cloud-init snippets
 - `import` — imported VM data (disk images used by the Proxmox VE import wizard)
+- `vm-vol` — VM disks only
+- `vm-state` — VM states only, saved by snapshots with RAM and by hibernation
+- `ct-vol` — container volumes only
 
 Each type is stored under its own sub-directory of the mounted share (for
 example `images/`, `template/iso/`, `dump/`), following standard Proxmox VE
 directory-storage layout. See the `content-dirs` property under
 [Inherited directory-storage properties](#inherited-directory-storage-properties)
 to override the sub-directory names.
+
+`vm-vol`, `vm-state` and `ct-vol` limit a storage to one kind of guest volume.
+Their volumes stay under `images/`, as every guest volume does.
+A cluster with mixed plugin releases is not supported, see [Updating a cluster](Plugin-installation-and-updating#updating-a-cluster).
 
 ### control_addresses
 
@@ -118,7 +126,7 @@ the pool after a failover.
 
 **Default**: `82`
 
-**Type**: *int*
+**Type**: *integer*
 
 **Required**: `False`
 
@@ -261,6 +269,9 @@ Set this to the address that should carry NFS data traffic. In a High
 Availability deployment it **must** be a VIP so the mount survives a pool
 failover.
 
+The storage dialog of the web UI shows `server` only when a storage is added.
+It cannot be changed afterwards.
+
 ### shared
 
 **Default**: `0`
@@ -348,6 +359,9 @@ The REST-resilience tuning properties (`jdssc_rest_connect_timeout`,
 `jdssc_rest_send_retry_on_decode_error_attempts`) apply to the `joviandss-nfs`
 type as well. They are internal tuning knobs; leave them unset unless directed
 by Open-E support.
+
+The storage dialog of the web UI leaves these properties out.
+Set them with `pvesm set <storage_id>`, or in `/etc/pve/storage.cfg`.
 
 ## Example
 

@@ -1,3 +1,35 @@
+open-e-joviandss-proxmox-plugin (1.2.0-0) UNRELEASED; urgency=medium
+
+    * New: storage API 17 for both plugins. They report 17 from
+      libpve-storage-perl 9.1.17 on, and 16 on 9.1.12 to 9.1.16, so
+      pve-storage no longer warns that they implement an older API
+    * New: guest volume types. The iSCSI plugin answers vm-state for a
+      saved VM state and vm-vol for every other guest volume, so VM states
+      are listed as VM states. Both plugins accept every guest type wherever
+      they read one
+    * Fix: NFS snapshot rollback on storage API 17. The snapshot path no
+      longer dies on vm-vol, vm-state and ct-vol, which left the clone of
+      the snapshot shared and mounted
+    * New: content types vm-vol, vm-state and ct-vol for both plugins, to
+      limit a storage to VM disks, VM states or container volumes. They need
+      libpve-storage-perl 9.1.17 on every node, and pve-manager 9.2.29 and
+      this plugin on every node before a storage is limited to one of them
+    * New: the storage dialog of the web UI shows both types by name, gives
+      every property a title, puts rarely used options under Advanced and
+      leaves internal ones out
+    * Change: delete_timeout, luns_per_target, control_port and data_port
+      are declared as integers. A stored value that is not a whole number
+      is dropped with a warning. delete_timeout gives the default the code
+      applies, 118, and the 117-second limit of every jdssc call.
+      ssl_cert_verify gets the default 1, so an unticked box in the add
+      dialog is stored
+    * Warning: a downgrade after a storage is limited to vm-vol, vm-state or
+      ct-vol. An older plugin leaves such an NFS storage out of its
+      configuration and gives such an iSCSI storage no content type. A
+      pve-storage below 9.1.17 widens it to the defaults of its type
+
+ -- Andrei Perepiolkin <andrei.perepiolkin@open-e.com>, Claude Code (Anthropic AI)  Tue, 01 Dec 2026 00:00:00 +0100
+
 open-e-joviandss-proxmox-plugin (1.1.1-0) stable; urgency=medium
 
     * Fix: iSCSI snapshot rollback deactivates the volume before rolling it

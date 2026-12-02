@@ -110,7 +110,7 @@ my $PLUGIN_VERSION = '1.1.1-pre1-0';
 
 sub api {
     my $supported_apiver_min = 9;
-    my $supported_apiver_max = 15;
+    my $supported_apiver_max = 17;
 
     my $api_ver = PVE::Storage::APIVER;
 
@@ -128,9 +128,12 @@ sub plugindata {
     return {
         content => [
             {
-                images  => 1,
-                rootdir => 1,
-                none    => 1
+                images     => 1,
+                rootdir    => 1,
+                none       => 1,
+                'vm-vol'   => 1,
+                'vm-state' => 1,
+                'ct-vol'   => 1,
             },
             { images => 1, rootdir => 1 }
         ],
@@ -139,47 +142,79 @@ sub plugindata {
             'user_password'      => 1,
             'chap_user_password' => 1,
         },
+        # hashes like 'sensitive-properties': a list makes pve-storage skip
+        # the plugin's metadata, and the type drops out of the web UI's Add menu
+        'advanced-properties' => {
+            map { $_ => 1 } qw(
+              block_size cluster_prefix content-dirs control_port data_copy_bs
+              data_port debug log_file luns_per_target
+            )
+        },
+        'hidden-properties' => {
+            map { $_ => 1 } qw(
+              config create-subdirs delete_timeout jdssc_timeout
+              jdssc_general_lock_type jdssc_general_lock_path
+              jdssc_general_lock_acquire_timeout jdssc_general_lock_hold_timeout
+              jdssc_info_lock_type jdssc_info_lock_path
+              jdssc_info_lock_acquire_timeout jdssc_info_lock_hold_timeout
+              multipath_lock_type multipath_lock_path
+              multipath_lock_acquire_timeout multipath_lock_hold_timeout
+              jdssc_rest_connect_timeout jdssc_rest_read_timeout
+              jdssc_rest_request_send_cycle_attempts
+              jdssc_rest_request_send_cycle_delay
+              jdssc_rest_send_retry_on_decode_error_attempts
+            )
+        },
+        meta => { 'display-name' => 'Open-E JovianDSS iSCSI' },
     };
 }
 
 sub properties {
     return {
         pool_name => {
-            description => "Pool name",
+            title       => "Pool",
+            description => "JovianDSS Pool name",
             type        => 'string',
             default     => OpenEJovianDSS::Common::get_default_pool(),
         },
         config => {
+            title       => "jdssc Config File",
             description => "JovianDSS config address",
             type        => 'string',
         },
         multipath => {
+            title       => "Multipath",
             description => "Enable multipath support",
             type        => 'boolean',
             default     => OpenEJovianDSS::Common::get_default_multipath(),
         },
         user_name => {
+            title       => "REST User",
             description => "User name that will be used in REST communication",
             type        => 'string',
             default     => OpenEJovianDSS::Common::get_default_user_name(),
         },
         user_password => {
+            title       => "REST Password",
             description =>
               "User password that will be used in REST communication",
             type => 'string',
         },
         target_prefix => {
+            title       => "Target Prefix",
             description => "Prefix of iSCSI target 'iqn.2025-04.iscsi:'",
             type        => 'string',
             default     => OpenEJovianDSS::Common::get_default_target_prefix(),
         },
         luns_per_target => {
+            title       => "LUNs per Target",
             description =>
               'Maximum number of luns assigned to single iSCSI target',
-            type    => 'int',
+            type    => 'integer',
             default => OpenEJovianDSS::Common::get_default_luns_per_target(),
         },
         jdssc_timeout => {
+            title       => "jdssc Timeout",
             description =>
               'Default execution timeout in seconds for jdssc calls; the plugin '
               . 'kills the process at timeout + 1 (bounded by the cluster-lock clamp)',
@@ -188,6 +223,7 @@ sub properties {
             default => OpenEJovianDSS::Common::get_default_jdssc_timeout(),
         },
         jdssc_rest_connect_timeout => {
+            title       => "REST Connect Timeout",
             description =>
               'Seconds jdssc waits for a TCP connection to a control address '
               . 'before giving up on it and moving to the next one. This is '
@@ -198,6 +234,7 @@ sub properties {
               OpenEJovianDSS::Common::get_default_jdssc_rest_connect_timeout(),
         },
         jdssc_rest_read_timeout => {
+            title       => "REST Read Timeout",
             description =>
               'Seconds jdssc waits between bytes of a REST response before '
               . 'giving up on it. This is an inactivity timeout, not a '
@@ -210,6 +247,7 @@ sub properties {
               OpenEJovianDSS::Common::get_default_jdssc_rest_read_timeout(),
         },
         jdssc_rest_request_send_cycle_attempts => {
+            title       => "REST Retry Rounds",
             description =>
               'How many times jdssc cycles the control addresses before a REST '
               . 'request is given up on; each round tries every address and '
@@ -220,6 +258,7 @@ sub properties {
               OpenEJovianDSS::Common::get_default_jdssc_rest_request_send_cycle_attempts(),
         },
         jdssc_rest_request_send_cycle_delay => {
+            title       => "REST Retry Delay",
             description =>
               'Seconds jdssc sleeps between REST request retry rounds; 0 retries '
               . 'without sleeping',
@@ -229,6 +268,7 @@ sub properties {
               OpenEJovianDSS::Common::get_default_jdssc_rest_request_send_cycle_delay(),
         },
         jdssc_rest_send_retry_on_decode_error_attempts => {
+            title       => "REST Resends on Bad Reply",
             description =>
               'How many times jdssc re-sends a single REST request when the '
               . 'appliance answers with undecodable JSON',
@@ -239,19 +279,23 @@ sub properties {
         },
         %{ OpenEJovianDSS::Common::lock_properties() },
         ssl_cert_verify => {
+            title       => "Verify TLS Certificate",
             description =>
               "Enforce certificate verification for REST over SSL/TLS",
-            type => 'boolean',
+            type    => 'boolean',
+            default => 1,
         },
         delete_timeout => {
+            title       => "Delete Timeout",
             description =>
-              "Timeout in seconds for volume delete operations (default 600). "
-              . "Increase this if the JovianDSS pool has many snapshots and "
-              . "volume deletion takes longer than the default.",
-            type    => 'int',
-            default => 600,
+              "Timeout in seconds of one attempt to delete a volume (default 118). "
+              . "The plugin cuts the timeout of every jdssc call to 117 seconds "
+              . "and stops jdssc a second later, so a larger value has no effect.",
+            type    => 'integer',
+            default => 118,
         },
         data_copy_bs => {
+            title       => "Copy Block Size",
             description =>
               "dd block size for offline volume export/import streams "
               . "(default 64K). On import this is also the zero-detection "
@@ -260,28 +304,33 @@ sub properties {
             default => '64K',
         },
         control_addresses => {
+            title       => "Control Addresses",
             description =>
 "Coma separated list of ip addresses, that will be used to send control REST requests to JovianDSS storage",
             type => 'string',
         },
         control_port => {
+            title       => "Control Port",
             description =>
 "Port number that will be used to send REST request, single for all addresses",
-            type    => 'int',
+            type    => 'integer',
             default => OpenEJovianDSS::Common::get_default_control_port(),
         },
         data_addresses => {
+            title       => "Data Addresses",
             description =>
 "Coma separated list of ip addresses, that will be used to transfer storage data(iSCSI data)",
             type => 'string',
         },
         data_port => {
+            title       => "Data Port",
             description =>
 "Port number that will be used to transfer storage data(iSCSI data)",
-            type    => 'int',
+            type    => 'integer',
             default => OpenEJovianDSS::Common::get_default_data_port(),
         },
         block_size => {
+            title       => "Block Size",
             description =>
               'Block size for newly created volumes, allowed values are: '
               . '4K 8K 16K 32K 64K 128K 256K 512K 1M',
@@ -289,24 +338,29 @@ sub properties {
             default => '16K'
         },
         thin_provisioning => {
+            title       => "Thin Provisioning",
             description => 'Create new volumes as thin',
             type        => 'boolean',
             default     => 1,
         },
         chap_enabled => {
+            title       => "CHAP Authentication",
             description => 'Enable CHAP authentication for iSCSI targets',
             type        => 'boolean',
             default     => 0,
         },
         chap_user_name => {
+            title       => "CHAP User",
             description => 'CHAP initiator username presented to iSCSI targets',
             type        => 'string',
         },
         chap_user_password => {
+            title       => "CHAP Password",
             description => 'CHAP initiator password for iSCSI authentication',
             type        => 'string',
         },
         cluster_prefix => {
+            title       => "Cluster Prefix",
             description =>
               "Volume name prefix for cluster isolation. "
               . "When set, only volumes whose names start with this prefix "
@@ -318,11 +372,13 @@ sub properties {
             pattern => '[a-zA-Z][a-zA-Z0-9]*',
         },
         debug => {
+            title       => "Debug Logging",
             description => "Allow debug prints",
             type        => 'boolean',
             default     => OpenEJovianDSS::Common::get_default_debug(),
         },
         log_file => {
+            title       => "Log File",
             description => "Log file path",
             type        => 'string',
             default     => '/var/log/joviandss/joviandss.log',
@@ -417,7 +473,7 @@ sub _path {
 
     my $path = undef;
 
-    if ( $vtype eq "images" ) {
+    if ( guest_vtype_is($vtype) ) {
         my $til = lun_record_local_get_info_list( $ctx, $volname_clustered, $snapname );
 
         unless (@$til) {
@@ -674,7 +730,7 @@ sub volume_import {
     # caller passed.
     my ( $vtype, $name, $vmid ) = $class->parse_volname($volname);
 
-    if ( $vtype ne 'images' ) {
+    if ( !guest_vtype_is($vtype) ) {
         die "cannot import volume type '${vtype}'\n";
     }
 
@@ -1299,7 +1355,7 @@ sub _free_image {
     debugmsg( $ctx, "debug",
         "Deleting volume ${volname} format ${format} start" );
 
-    if ( 'images' cmp "$vtype" ) {
+    if ( !guest_vtype_is($vtype) ) {
         return $class->SUPER::free_image( $storeid, $scfg, $volname, $isBase,
             $format );
     }
@@ -1667,7 +1723,7 @@ sub volume_size_info {
     my ( $vtype, $name, $vmid, $parent ) = $class->parse_volname($volname);
 
 
-    if ( 'images' cmp "$vtype" ) {
+    if ( !guest_vtype_is($vtype) ) {
         return $class->SUPER::volume_size_info( $scfg, $storeid, $volname,
             $timeout );
     }
@@ -1788,8 +1844,11 @@ sub activate_storage {
     return undef if !defined( $ctx->{scfg}{content} );
 
     my %supported_content = (
-                images  => 1,
-                rootdir => 1
+                images     => 1,
+                rootdir    => 1,
+                'vm-vol'   => 1,
+                'vm-state' => 1,
+                'ct-vol'   => 1,
             );
 
     my $enabled_content = get_content($ctx);
@@ -1860,7 +1919,7 @@ sub _activate_volume {
     my ( $vtype, $name, $vmid ) = $class->parse_volname($volname);
     my $volname_clustered = OpenEJovianDSS::Common::volume_name_clustered( $ctx, $volname );
 
-    return 0 if ( 'images' ne "$vtype" );
+    return 0 if !guest_vtype_is($vtype);
 
     my $til =
       lun_record_local_get_info_list( $ctx,
@@ -1960,7 +2019,7 @@ sub _deactivate_volume {
     my $tgname =
       get_vm_target_group_name( $ctx, $vmid );
 
-    return 0 if ( 'images' ne "$vtype" );
+    return 0 if !guest_vtype_is($vtype);
 
     my $had_lun_record = undef;
     if ( $volname =~ m!^vm-(\d+)-state-(.+)$! ) {
@@ -2149,7 +2208,7 @@ sub parse_volname {
     }
 
     if ( $volname =~ m/^((base-(\d+)-\S+)\/)?((base)?(vm)?-(\d+)-\S+)$/ ) {
-        return ( 'images', $4, $7, $2, $3, $5, 'raw' );
+        return ( guest_vtype_for( $class, 'raw', $4 ), $4, $7, $2, $3, $5, 'raw' );
     }
     elsif ( $volname =~ m!^iso/([^/]+$iso_re)$! ) {
         return ( 'iso', $1 );

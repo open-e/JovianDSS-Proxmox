@@ -44,6 +44,9 @@ our @EXPORT_OK = qw(
 
   new_ctx
 
+  guest_vtype_is
+  guest_vtype_for
+
   block_device_path_from_lun_rec
   block_device_path_from_rest
 
@@ -340,6 +343,29 @@ sub get_default_jdssc_rest_request_send_cycle_delay {
 
 sub get_default_jdssc_rest_send_retry_on_decode_error_attempts {
     return DEFAULT_JDSSC_REST_SEND_RETRY_ON_DECODE_ERROR_ATTEMPTS;
+}
+
+# guest_vtype_is($vtype)
+#   True for a type of a guest volume: 'images', and from storage API 17 on
+#   'vm-vol', 'vm-state' and 'ct-vol'. False for 'rootdir', as in pve-storage.
+#   A pve-storage below 9.1.17 has no is_guest_vtype; there only 'images' is.
+sub guest_vtype_is {
+    my ($vtype) = @_;
+    return 0 if !defined($vtype);
+    return PVE::Storage::Common::is_guest_vtype($vtype) ? 1 : 0
+      if defined(&PVE::Storage::Common::is_guest_vtype);
+    return $vtype eq 'images' ? 1 : 0;
+}
+
+# guest_vtype_for($class, $format, $name)
+#   The type of the guest volume $name, as pve-storage gives it. The base
+#   method answers 'images' itself while the plugin reports a version below
+#   17; a pve-storage below 9.1.17 has no such method.
+sub guest_vtype_for {
+    my ( $class, $format, $name ) = @_;
+    return $class->guest_volume_vtype( $format, $name )
+      if $class->can('guest_volume_vtype');
+    return 'images';
 }
 
 sub get_path {
@@ -1206,63 +1232,75 @@ sub safe_var_print {
 sub lock_properties {
     return {
         jdssc_general_lock_type => {
+            title       => "General Lock Scope",
             description => "Scope of the general-tier jdssc lock",
             type        => 'string',
             enum        => [ 'node', 'cluster' ],
         },
         jdssc_general_lock_path => {
+            title       => "General Lock Directory",
             description => "Directory override for the general-tier jdssc lock"
                          . " (must suit the chosen type's backend)",
             type        => 'string',
         },
         jdssc_general_lock_acquire_timeout => {
+            title       => "General Lock Wait",
             description => "Seconds to wait to acquire the general-tier jdssc lock",
             type        => 'integer',
             minimum     => 1,
         },
         jdssc_general_lock_hold_timeout => {
+            title       => "General Lock Hold Limit",
             description => "Hold cap in seconds for the general-tier jdssc lock"
                          . " (0 disables the wall-clock deadline)",
             type        => 'integer',
             minimum     => 0,
         },
         jdssc_info_lock_type => {
+            title       => "Info Lock Scope",
             description => "Scope of the info-tier jdssc lock",
             type        => 'string',
             enum        => [ 'node', 'cluster' ],
         },
         jdssc_info_lock_path => {
+            title       => "Info Lock Directory",
             description => "Directory override for the info-tier jdssc lock"
                          . " (must suit the chosen type's backend)",
             type        => 'string',
         },
         jdssc_info_lock_acquire_timeout => {
+            title       => "Info Lock Wait",
             description => "Seconds to wait to acquire the info-tier jdssc lock",
             type        => 'integer',
             minimum     => 1,
         },
         jdssc_info_lock_hold_timeout => {
+            title       => "Info Lock Hold Limit",
             description => "Hold cap in seconds for the info-tier jdssc lock"
                          . " (0 disables the wall-clock deadline)",
             type        => 'integer',
             minimum     => 0,
         },
         multipath_lock_type => {
+            title       => "Multipath Lock Scope",
             description => "Scope of the multipath host-device-command lock",
             type        => 'string',
             enum        => [ 'node', 'cluster' ],
         },
         multipath_lock_path => {
+            title       => "Multipath Lock Directory",
             description => "Directory override for the multipath lock"
                          . " (must suit the chosen type's backend)",
             type        => 'string',
         },
         multipath_lock_acquire_timeout => {
+            title       => "Multipath Lock Wait",
             description => "Seconds to wait to acquire the multipath lock",
             type        => 'integer',
             minimum     => 1,
         },
         multipath_lock_hold_timeout => {
+            title       => "Multipath Lock Hold Limit",
             description => "Hold cap in seconds for the multipath lock"
                          . " (0 disables the wall-clock deadline)",
             type        => 'integer',

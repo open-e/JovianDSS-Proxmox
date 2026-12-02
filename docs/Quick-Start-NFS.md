@@ -54,6 +54,9 @@ Install latest plugin on all nodes in a cluster by running following command on 
 curl -fsSL https://raw.githubusercontent.com/open-e/JovianDSS-Proxmox/main/install.pl | perl - --all-nodes
 ```
 
+Install the same version of the plugin on every node of the cluster.
+With `--all-nodes`, the script installs one version on all of them.
+
 Restart the Proxmox VE services to load the newly installed plugin:
 
 ```bash
@@ -112,7 +115,7 @@ Below are explanations for the parameters used in the command above, plus option
 - [control_addresses](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#control_addresses) - A comma-separated list of VIP addresses used for communication with the JovianDSS REST API
 - [data_addresses](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#data_addresses) - Optional. Does not affect the NFS mount — the share is always mounted from `server`; serves only as a fallback source of REST control addresses when `control_addresses` is not set.
 - [ssl_cert_verify](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#ssl_cert_verify) - Set to `0` to accept self-signed certificates
-- [content](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#content) - Types of data to store (`images` for VM disks, `rootdir` for containers)
+- [content](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#content) - Types of data to store (`images` for VM disks, `rootdir` for containers). `vm-vol`, `vm-state` and `ct-vol` limit a storage to VM disks, VM states or container volumes.
 - [shared](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#shared) - Set to `1` to allow VM migration within the Proxmox cluster
 - [options](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#options) - Optional comma-separated NFS mount options passed directly to the mount command (e.g. `vers=4,nofail,soft`)
 

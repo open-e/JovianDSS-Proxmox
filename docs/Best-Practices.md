@@ -26,3 +26,16 @@ To safely perform such operations:
 
   - First adjust the Proxmox VE HA state of the VM/CT (for example by setting its HA state to `ignored`; see [Snapshot Rollback and High Availability](Snapshot-Rollback-and-High-Availability)).
   - Then perform the desired action once HA can no longer interfere.
+
+## Storages Limited to VM Disks, VM States or Container Volumes
+
+**Update the plugin on every node before you limit a storage to `vm-vol`, `vm-state` or `ct-vol`.**
+
+All nodes of a cluster share one storage configuration.
+A node with an older plugin does not know the content types `vm-vol`, `vm-state` and `ct-vol`.
+When a storage is limited to one of them, that node misreads it:
+
+- an NFS storage disappears from that node, and its guests cannot use their volumes there;
+- an iSCSI storage stays, but that node sees no content types on it, and uses it for nothing.
+
+See [Updating a cluster](Plugin-installation-and-updating#updating-a-cluster).

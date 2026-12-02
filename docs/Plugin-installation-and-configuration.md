@@ -4,6 +4,7 @@ The JovianDSS Proxmox plugin can be deployed using the automated installation sc
 
 **Important**  
 The JovianDSS plugin **must** be installed on **every** Proxmox VE node in your cluster.
+Install the same version of the plugin on every node.
 
 ## Automated Installation (Recommended)
 
