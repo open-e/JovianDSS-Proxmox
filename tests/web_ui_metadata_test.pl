@@ -260,7 +260,7 @@ is( scalar( keys %{ $NFS->properties() } ), 0, 'the NFS plugin uses the declarat
 for my $name (qw(delete_timeout luns_per_target control_port data_port)) {
     is( $props->{$name}{type}, 'integer', "$name has the type integer" );
 }
-is( $props->{delete_timeout}{default}, 118, 'delete_timeout has the default the code applies, 118' );
+is( $props->{delete_timeout}{default}, 117, 'delete_timeout has the default 117, the limit of every jdssc call' );
 ok( $props->{delete_timeout}{description} =~ /117 seconds/, 'delete_timeout names the limit of every jdssc call' );
 ok( !exists $props->{delete_timeout}{maximum}, 'delete_timeout has no maximum, so a stored 600 still loads' );
 is( $props->{$_}{minimum}, 1, "$_ is at least 1" ) for qw(delete_timeout luns_per_target control_port data_port);

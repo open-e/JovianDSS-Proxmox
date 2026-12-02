@@ -508,7 +508,7 @@ sub get_delete_timeout {
     my ($ctx) = @_;
     my $scfg = $ctx->{scfg};
 
-    return $scfg->{delete_timeout} || 118;
+    return $scfg->{delete_timeout} || 117;
 }
 
 sub get_data_copy_bs {

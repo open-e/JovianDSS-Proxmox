@@ -19,8 +19,8 @@ open-e-joviandss-proxmox-plugin (1.2.0-0) UNRELEASED; urgency=medium
       leaves internal ones out
     * Change: delete_timeout, luns_per_target, control_port and data_port
       are declared as integers. A stored value that is not a whole number
-      is dropped with a warning. delete_timeout gives the default the code
-      applies, 118, and the 117-second limit of every jdssc call.
+      is dropped with a warning. delete_timeout gets the default 117, the
+      limit of every jdssc call, and names that limit.
       ssl_cert_verify gets the default 1, so an unticked box in the add
       dialog is stored
     * Warning: a downgrade after a storage is limited to vm-vol, vm-state or

@@ -289,12 +289,12 @@ sub properties {
         delete_timeout => {
             title       => "Delete Timeout",
             description =>
-              "Timeout in seconds of one attempt to delete a volume (default 118). "
+              "Timeout in seconds of one attempt to delete a volume (default 117). "
               . "The plugin cuts the timeout of every jdssc call to 117 seconds "
               . "and stops jdssc a second later, so a larger value has no effect.",
             type    => 'integer',
             minimum => 1,
-            default => 118,
+            default => 117,
         },
         data_copy_bs => {
             title       => "Copy Block Size",
