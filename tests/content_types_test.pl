@@ -184,6 +184,7 @@ is( activate_with($_), 1, "iSCSI: a storage restricted to $_ activates" )
   for qw(vm-vol vm-state ct-vol);
 is( activate_with(qw(images rootdir vm-state)), 1, 'iSCSI: a mix with images and rootdir activates' );
 is( activate_with(qw(images rootdir)), 1, 'iSCSI: images and rootdir activate, as today' );
+is( activate_with('none'), 1, 'iSCSI: a storage with content none activates' );
 is( activate_with('iso'), "died: Content type iso is not supported\n",
     'iSCSI: a content type it cannot hold is still refused' );
 

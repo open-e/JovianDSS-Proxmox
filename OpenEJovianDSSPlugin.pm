@@ -1846,6 +1846,7 @@ sub activate_storage {
     my %supported_content = (
                 images     => 1,
                 rootdir    => 1,
+                none       => 1,
                 'vm-vol'   => 1,
                 'vm-state' => 1,
                 'ct-vol'   => 1,
