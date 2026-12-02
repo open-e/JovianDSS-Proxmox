@@ -505,8 +505,13 @@ class JovianDSSDriver(object):
             LOG.debug("Print only deletion")
             return self._list_resources_to_delete(vname, cascade=True)
 
-        if not self.ra.is_lun(vname):
-            raise jexc.JDSSVolumeNotFoundException(volume=volume_name)
+        # A volume that does not exist is already deleted: deleting it again,
+        # for example after a killed attempt, succeeds.
+        try:
+            self.ra.get_lun(vname)
+        except jexc.JDSSResourceNotFoundException:
+            LOG.debug('volume %s does not exist, nothing to delete', vname)
+            return None
 
         return self._delete_volume(vname, cascade=cascade,
                                    target_name=target_name)
