@@ -253,14 +253,14 @@ Enables verbose logging of plugin operations to the configured [log_file](#log_f
 
 ### delete_timeout
 
-**Default**: `118`
+**Default**: `117`
 
 **Type**: *integer*
 
 **Required**: `False`
 
 Timeout in seconds of one attempt to delete a volume.
-When the option is unset, the plugin uses 118 seconds.
+When the option is unset, the plugin uses 117 seconds.
 The plugin cuts the timeout of every jdssc call to 117 seconds, and stops jdssc a second later, so a larger value has no effect.
 A delete that takes longer is sent again, up to five times.
 
