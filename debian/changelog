@@ -23,11 +23,6 @@ open-e-joviandss-proxmox-plugin (1.2.0-0) UNRELEASED; urgency=medium
       applies, 118, and the 117-second limit of every jdssc call.
       ssl_cert_verify gets the default 1, so an unticked box in the add
       dialog is stored
-    * Note: every node of a cluster has to run the same plugin release,
-      1.2.0 or later. A cluster with mixed plugin releases is not supported
-    * Note: Proxmox VE 8 (libpve-storage-perl 8.0.0~1) is the lowest
-      release the plugin runs on. On Proxmox VE 7 it stops PVE::Storage
-      from loading
     * Warning: a downgrade after a storage is limited to vm-vol, vm-state or
       ct-vol. An older plugin leaves such an NFS storage out of its
       configuration and gives such an iSCSI storage no content type. A
