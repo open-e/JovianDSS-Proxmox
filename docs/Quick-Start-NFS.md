@@ -115,7 +115,7 @@ Below are explanations for the parameters used in the command above, plus option
 - [control_addresses](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#control_addresses) - A comma-separated list of VIP addresses used for communication with the JovianDSS REST API
 - [data_addresses](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#data_addresses) - Optional. Does not affect the NFS mount — the share is always mounted from `server`; serves only as a fallback source of REST control addresses when `control_addresses` is not set.
 - [ssl_cert_verify](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#ssl_cert_verify) - Set to `0` to accept self-signed certificates
-- [content](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#content) - Types of data to store (`images` for VM disks, `rootdir` for containers). From libpve-storage-perl 9.1.17 on, `vm-vol`, `vm-state` and `ct-vol` limit a storage to VM disks, VM states or container volumes.
+- [content](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#content) - Types of data to store (`images` for VM disks, `rootdir` for containers). `vm-vol`, `vm-state` and `ct-vol` limit a storage to VM disks, VM states or container volumes.
 - [shared](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#shared) - Set to `1` to allow VM migration within the Proxmox cluster
 - [options](https://github.com/open-e/JovianDSS-Proxmox/wiki/Plugin-configuration-NFS#options) - Optional comma-separated NFS mount options passed directly to the mount command (e.g. `vers=4,nofail,soft`)
 
