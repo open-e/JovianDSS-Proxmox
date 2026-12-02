@@ -39,7 +39,6 @@ For a full list of topics, visit the
 
 | Feature                                                              | iSCSI Plugin                                                                     | NFS Plugin |
 |----------------------------------------------------------------------|----------------------------------------------------------------------------------| -----------|
-| Lowest Proxmox VE release                                            | 8 (libpve-storage-perl 8.0.0~1)                                                  | 8 (libpve-storage-perl 8.0.0~1) |
 | Proxmox VE Content                                                   | `images`, `rootdir`, `vm-vol`, `vm-state`, `ct-vol`                              | `images`, `rootdir`, `vm-vol`, `vm-state`, `ct-vol`, `vztmpl`, `iso`, `backup`, `snippets`, `import` |
 | Storage layout                                                       | :white_check_mark: Each VM/CT virtual disk is stored on its own dedicated volume | :white_check_mark: A single ZFS dataset stores all Proxmox VE resources, including VM images, container volumes, and ISO files |
 | Snapshots                                                            | :white_check_mark: Each volume maintains its own set of snapshots                | :white_check_mark: The JovianDSS `dataset` holds snapshots for all resources associated with it |

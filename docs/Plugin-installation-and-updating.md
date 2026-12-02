@@ -162,9 +162,6 @@ A cluster with mixed plugin releases is not supported.
 Update the plugin on all nodes, for example with the `--all-nodes` option of the installation script.
 
 From release 1.2.0, a storage can be limited to VM disks, VM states or container volumes, with the content types `vm-vol`, `vm-state` and `ct-vol`.
-These content types need libpve-storage-perl 9.1.17 on every node.
-Before a storage is limited to one of them, every node also needs pve-manager 9.2.29 and this plugin, 1.2.0 or later.
-pve-storage itself refuses to add one of them to a storage while any node runs a pve-manager older than 9.2.29.
 
 All nodes of a cluster share one storage configuration.
 A node with an older plugin does not know the content types `vm-vol`, `vm-state` and `ct-vol`.
