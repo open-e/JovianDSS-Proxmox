@@ -163,14 +163,7 @@ Update the plugin on all nodes, for example with the `--all-nodes` option of the
 
 From release 1.2.0, a storage can be limited to VM disks, VM states or container volumes, with the content types `vm-vol`, `vm-state` and `ct-vol`.
 
-All nodes of a cluster share one storage configuration.
-A node with an older plugin does not know the content types `vm-vol`, `vm-state` and `ct-vol`.
-When a storage is limited to one of them, that node misreads it:
-
-- an NFS storage disappears from that node, and its guests cannot use their volumes there;
-- an iSCSI storage stays, but that node sees no content types on it, and uses it for nothing.
-
-So update the plugin on every node before you limit a storage to one of these content types.
+Before you limit a storage this way, see [Best Practices](Best-Practices#storages-limited-to-vm-disks-vm-states-or-container-volumes).
 
 ## Configuration
 
