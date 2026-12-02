@@ -464,7 +464,7 @@ Set it with `pvesm add`/`pvesm set --user_password <password>`; the stored value
 
 ## The SAN view of Proxmox VE
 
-From libpve-storage-perl 9.1.19 and pve-manager 9.2.34, the SAN panel of a node (Node > SAN) lists the LUNs the node sees.
+The SAN panel of a node (Node > SAN) lists the LUNs the node sees.
 It can list an attached JovianDSS LUN as unused when no process holds it open, and offer to wipe it.
 Node > Disks > LVM can also make a volume group on such a LUN if it holds no data.
 Both actions destroy or take over a disk that a VM or a container uses.

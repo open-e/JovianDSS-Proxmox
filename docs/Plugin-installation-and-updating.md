@@ -161,7 +161,7 @@ Every node of a cluster has to run the same plugin release, 1.2.0 or later.
 A cluster with mixed plugin releases is not supported.
 Update the plugin on all nodes, for example with the `--all-nodes` option of the installation script.
 
-From release 1.2.0, a storage can be limited to VM disks, VM states or container volumes, with the content types `vm-vol`, `vm-state` and `ct-vol`.
+A storage can be limited to VM disks, VM states or container volumes, with the content types `vm-vol`, `vm-state` and `ct-vol`.
 
 Before you limit a storage this way, see [Best Practices](Best-Practices#storages-limited-to-vm-disks-vm-states-or-container-volumes).
 
