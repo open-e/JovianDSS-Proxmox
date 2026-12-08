@@ -376,7 +376,7 @@ joviandss-nfs: jdss-nfs-Pool-2
         control_addresses 192.168.28.102
         content images,rootdir,vztmpl,iso,backup,snippets
         user_name admin
-        ssl_cert_verify 0
+        ssl_cert_verify 1
         shared 1
         options vers=4
         debug 0
