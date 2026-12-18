@@ -33,11 +33,12 @@
   - [Future_work_resends_of_an_OS_error_reply](#future-work-resends-of-an-os-error-reply)
 - [Advice](#advice)
 - [Appendix](#appendix)
+  - [Bugs](#bugs)
   - [Code_segments](#code-segments)
-  - [Error_replies_in_the_current_code](#error-replies-in-the-current-code)
   - [Evidence](#evidence)
   - [Evidence_gaps](#evidence-gaps)
   - [ID_sources](#id-sources)
+  - [Known_issues_out_of_scope](#known-issues-out-of-scope)
   - [Measurements](#measurements)
   - [Terms](#terms)
   - [What_compliant_means](#what-compliant-means)
@@ -127,7 +128,7 @@ About twenty more lines test `'message' in resp['error']` or a similar condition
 Five calls read `errno` and three read `class` without checking that the field exists.
 Eight calls send a success code that they do not expect down the error path, where it raises a Python error too.
 Table 1 lists the shapes, and [Measurements](#measurements) counts the calls for each.
-The findings are under [Error replies in the current code](#error-replies-in-the-current-code).
+The findings are under [Bugs](#bugs).
 
 **Table 1 — Reply shapes that the REST calls cannot read** · `tbl_reply_shapes`
 
@@ -139,7 +140,7 @@ The findings are under [Error replies in the current code](#error-replies-in-the
 | A success code other than the one the call expects | Eight calls, with `AttributeError` or `TypeError`. [bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error](#bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error) | No |
 
 **A success reply without the data that a call expects raises a Python error as well.**
-Seven calls read a key of `data` without checking it. [bug_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error](#bug_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error)
+Seven calls read a key of `data` without checking it. [kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error](#kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error)
 Such a reply is not an error reply, and no recording shows one.
 
 ### The OS error hook
@@ -167,7 +168,7 @@ The failed replies without an error object have a body that is not JSON, recorde
 A snapshot delete under the path of a dataset answered code 500 with class `opene.storage.zfs.zfs.ZfsOeError` and no `errno`. [Snapshot delete recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/snapshots/+snapshotname+/DELETE-doc#L163-L188)
 Replies of class `builtins.UnicodeDecodeError` to the same request had no `errno` either. [Error fields of the snapshot delete](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/snapshots/+snapshotname+/DELETE-doc#L48-L58)
 On JovianDSS 2, every 401 reply is JSON with only `message` and `url`. [Differences between the releases](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/hurl/project-status.md?plain=1#L447)
-JovianDSS 1 answers a 401 in plain text, and the proxy then calls `exit(1)` itself. [rest_proxy.py:280–285](../../jdssc/jdssc/jovian_common/rest_proxy.py#L280-L285)
+JovianDSS 1 answers a 401 in plain text, and the proxy then calls `exit(1)` itself. [kisoofs_plugin_jdssc_rest_proxy_plain_text_401_exits_past_handlers](#kisoofs_plugin_jdssc_rest_proxy_plain_text_401_exits_past_handlers)
 
 **On JovianDSS 2, one share comment with a newline breaks every later share request.**
 After the appliance accepted such a comment, every share request tried answered 500, and so did every delete of a NAS volume, snapshot or clone. [Share comment fault report](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/bug-reports/report-share-comment-newline.md?plain=1#L18-L27)
@@ -432,6 +433,76 @@ The user.
 
 [Priorities](#priorities)
 
+#### 5 `td_adr_known_issues_out_of_scope_kind_kisoofs`
+
+**Question**
+
+How should a record keep the faults that it finds and decides not to address?
+
+**Choices**
+
+- Keep them as findings whose Assigned to row says "not assigned".
+- Give them a kind of their own, in an Appendix part of their own.
+
+**Decision**
+
+Give them the kind `kisoofs_` and the Appendix part Known issues out of scope.
+Bugs get the fixed part Bugs, crashes and security findings keep their parts, and data loss gets the part Data loss.
+A known issue holds its fault, and a Future work subsection links it.
+The change is made in [ADR.spec.md](./ADR.spec.md#kisoofs_), together with this document.
+
+**Original decision**
+
+> lets make separate tag kisoofs_ for known issues out of scope
+> it will store record of things that was found and that is decided to not address within scope of given adr
+>
+> so kisoof and bug get separate sections in adr's appendix
+
+The user then answered the agent's questions.
+They chose the prefix `kisoofs_`, a fixed part Bugs for `bug_` only, and known issues that hold their fault, with Future work linking them.
+They chose to change the spec on the branch of this document.
+
+**Decided by**
+
+The user.
+
+**References**
+
+[Bugs](#bugs), [Known issues out of scope](#known-issues-out-of-scope)
+
+#### 6 `td_adr_findings_described_in_subsections_with_found_by`
+
+**Question**
+
+How should a record describe a finding, so that it can hold a complex fault, and say who found it?
+
+**Choices**
+
+- Keep the field table, and add a row Found by.
+- Describe each finding in subsections, one per aspect, with room for lists, diagrams and nested headings, and add the aspect Found by.
+
+**Decision**
+
+Describe each finding and each known issue in subsections, one `#####` heading per aspect.
+What happens may hold a call graph, a sequence diagram or `######` headings, where the fault needs them.
+The aspect Found by names who found the fault first, an AI model by its name and model ID.
+Gaps and rules keep their field tables.
+The spec takes the same form: [ADR.spec.md](./ADR.spec.md#findings-bug_-crash_-dataloss_-and-security_).
+
+**Original decision**
+
+> also please describe bugs not as tables but as subsections with internal nesting and compelx structure
+> that might be usable to be able to describe complex phenomena with help of diagrams, call graphs and etc
+> also you can add 'found by' or 'identified by' as property or aspect of bug, describing who found it (ai model if it was ai model)
+
+**Decided by**
+
+The user.
+
+**References**
+
+[Bugs](#bugs), [Known issues out of scope](#known-issues-out-of-scope)
+
 ## What changes
 [What_changes](#what-changes)
 
@@ -488,8 +559,8 @@ In the hook, pass the error object through `_error_fields` before reading `class
 Log `errno` with `%s`, since it can now be `None`.
 The diff is under [Code segments](#code-segments).
 
-Closes [bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure) for the error that the caller sees.
-The resends stay, by [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept).
+Closes [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure).
+The resends stay, by [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept). [kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round](#kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round)
 Meets [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today).
 What must hold: the proxy sends a request again in the same cases and as often as in the current code.
 When no attempt succeeds and an OS error reply came, the call raises `JDSSOSException` with the appliance's message.
@@ -543,7 +614,7 @@ A handler that goes on after a jdssc error would also go on after replies that s
 1. **A caller that treats a communication failure apart could act differently on an OS error.**
    After stage 2, an OS error reply that every attempt meets would raise `JDSSOSException` in place of `JDSSCommunicationFailure`.
    Nine command handlers log their own message for a communication failure, and would log the appliance's message instead. [volume.py:244–250](../../jdssc/jdssc/volume.py#L244-L250)
-   `list_volumes` passes a communication failure on, but turns any other jdssc error into a plain `Exception`. [driver.py:1930–1938](../../jdssc/jdssc/jovian_common/driver.py#L1930-L1938)
+   `list_volumes` passes a communication failure on, but turns any other jdssc error into a plain `Exception`. [kisoofs_plugin_jdssc_list_volumes_turns_jdss_error_into_python_exception](#kisoofs_plugin_jdssc_list_volumes_turns_jdss_error_into_python_exception)
    An OS error there would end in a traceback that holds the appliance's message, where today it ends in the communication failure.
    Guard: the plugin fails the operation either way.
    The plugin checks only whether jdssc exited with status 0. [Common.pm:1507–1520](../../OpenEJovianDSS/Common.pm#L1507-L1520)
@@ -607,7 +678,7 @@ A handler that goes on after a jdssc error would also go on after replies that s
 5. **A GET without data** ([impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed)).
    A GET answered 200 with `"data": null` and `"error": null` is still sent again to the next host.
    It ends as a communication failure once every round is spent.
-6. **An OS error reply** ([bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure), [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept)).
+6. **An OS error reply** ([bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure), [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept)).
    A create answered 500 with class `opene.tools.scstadmin.ScstAdminError` on every attempt reaches the appliance as often as in the current code.
    It then raises `JDSSOSException` with the appliance's message.
    An `exceptions.OSError` reply without `errno` does the same.
@@ -645,25 +716,21 @@ These cases do not show how often either release sends a failed reply without an
 ### Future work: success replies without the expected data
 [Future_work_success_replies_without_the_expected_data](#future-work-success-replies-without-the-expected-data)
 
-Six list calls and `is_target_lun` read `entries` or `lun` of a success reply without checking it. [bug_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error](#bug_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error)
-Such a reply without the key raises `KeyError`, but no recording shows one.
-The resend of a GET without data covers a reply whose `data` is null.
+The fault is [kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error](#kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error).
+The resend of a GET without data already covers a reply whose `data` is null.
 A later record decides whether jdssc checks the shape of a success reply.
 
 ### Future work: 401 replies in plain text
 [Future_work_401_replies_in_plain_text](#future-work-401-replies-in-plain-text)
 
-On a 401 reply in plain text, `_send` logs an authentication error and calls `exit(1)`. [rest_proxy.py:280–285](../../jdssc/jdssc/jovian_common/rest_proxy.py#L280-L285)
-The exit passes every handler, as a Python error does, but on purpose.
-Its comment asks for a dedicated exception.
-JovianDSS 1 answers a rejected login this way.
+The fault is [kisoofs_plugin_jdssc_rest_proxy_plain_text_401_exits_past_handlers](#kisoofs_plugin_jdssc_rest_proxy_plain_text_401_exits_past_handlers).
+JovianDSS 1 answers every rejected login this way.
 A later record decides whether it becomes a jdssc error.
 
 ### Future work: resends of an OS error reply
 [Future_work_resends_of_an_OS_error_reply](#future-work-resends-of-an-os-error-reply)
 
-The proxy sends a request again after an OS error reply, once per host in each round. [Decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept)
-A create can then reach the appliance many times, and the caller waits at least 51 seconds for the error.
+The fault is [kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round](#kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round), which [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept) keeps.
 No recording shows how often such an error passes on a later attempt. [gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes)
 A later record, with that evidence, decides whether the resends end or get a count of their own.
 
@@ -679,9 +746,262 @@ A later record, with that evidence, decides whether the resends end or get a cou
 - 2026-12-18 — The user put the absence of regressions and new bugs first among the priorities. [Decision 4](#4-td_plugin_jdssc_rest_error_handling_priorities_no_regression_first)
 - 2026-12-18 — A run showed that raising an OS error at once fails a create whose second attempt succeeds. [Measurements](#measurements)
 - 2026-12-18 — The user chose to keep the resends of an OS error reply. [Decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept)
+- 2026-12-18 — The user added the kind `kisoofs_` for known issues out of scope, and a fixed Appendix part for bugs. [Decision 5](#5-td_adr_known_issues_out_of_scope_kind_kisoofs)
+- 2026-12-18 — The user asked for findings in subsections, with diagrams where they help, and for the aspect Found by. [Decision 6](#6-td_adr_findings_described_in_subsections_with_found_by)
 
 ## Appendix
 [Appendix](#appendix)
+
+### Bugs
+[Bugs](#bugs)
+
+Each bug is a reply of the appliance that a REST call or the proxy does not turn into the jdssc error it should.
+The places are in `rest.py` and `rest_proxy.py` of the current code.
+
+#### bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error
+
+##### Where
+
+- `_general_error`, [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130), which builds the error of almost every failed request.
+- About twenty more lines that test `'message' in resp['error']` or `'class' in resp.get('error', {})`, such as [rest.py:469](../../jdssc/jdssc/jovian_common/rest.py#L469), [rest.py:588](../../jdssc/jdssc/jovian_common/rest.py#L588) and [rest.py:1848](../../jdssc/jdssc/jovian_common/rest.py#L1848).
+
+##### What happens
+
+For a reply with a failure code and `"error": null`, `_general_error` calls `get` on `None` and raises `AttributeError`.
+The other lines raise `TypeError`.
+Neither is a `JDSSException`, so the error passes every handler that catches jdssc errors.
+The graph shows a disk delete whose detach meets such a reply.
+
+```mermaid
+flowchart TD
+    C["delete in volume.py: catches JDSSException"] --> V["delete_volume, then _delete_volume in driver.py: catches JDSSException around the detach"]
+    V --> D["_detach_volume"]
+    D --> R["get_targets, get_target_luns or detach_target_vol in rest.py"]
+    R --> S["_send: a failure code, and error None"]
+    S --> G["_general_error: calls get on None"]
+    G -.->|"AttributeError passes both handlers"| M["main of jdssc: traceback and status 1"]
+```
+
+##### Effect
+
+56 of the 59 calls raise a Python error.
+The handlers of the driver, the commands and the plugin do not run, and jdssc exits with status 1 and a traceback.
+
+##### Evidence
+
+Code reading, and a run of every call through the proxy ([Measurements](#measurements)).
+The [issue](../issues/jdssc-failed-reply-without-error-object.md) shows the effect on a disk delete.
+No recording shows such a reply ([gap_jdss_rest_failed_reply_without_error_object](#gap_jdss_rest_failed_reply_without_error_object)).
+
+##### Found by
+
+The full code review of v1.0.0, dated 2026-07-28, found it first, in four calls that index `resp["error"]` without a check ([D10](../issues/code-review-v1.0.0-full.md#d10-medium--none-unsafe-rest-error-handling)).
+The review does not name who ran it, or which model.
+Claude Opus 5.5 (`claude-opus-5-5`), as a subagent checking ADR 0011 against the code, found it in `_general_error` on 2026-12-17.
+ADR 0011 was then numbered 0010.
+The [issue](../issues/jdssc-failed-reply-without-error-object.md) records that finding.
+
+##### Assigned to
+
+[impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed) and [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1.
+
+#### bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error
+
+##### Where
+
+- `modify_property_lun`, [rest.py:430](../../jdssc/jdssc/jovian_common/rest.py#L430)
+- `create_snapshot`, [rest.py:1066](../../jdssc/jdssc/jovian_common/rest.py#L1066)
+- `create_volume_from_snapshot`, [rest.py:1110](../../jdssc/jdssc/jovian_common/rest.py#L1110)
+- `delete_snapshot`, [rest.py:1171](../../jdssc/jdssc/jovian_common/rest.py#L1171)
+- `get_snapshot_rollback`, [rest.py:1643](../../jdssc/jdssc/jovian_common/rest.py#L1643)
+
+##### What happens
+
+On code 500 with an error object, each reads `resp["error"]["errno"]`.
+It raises `KeyError` when the object has no `errno`.
+
+##### Effect
+
+The call raises a Python error where it would raise a general jdssc error.
+
+##### Evidence
+
+Code reading.
+The recordings hold code-500 replies without `errno` to a snapshot delete ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/snapshots/+snapshotname+/DELETE-doc#L48-L58)).
+They answer a path that names a dataset, and names that are not valid UTF-8.
+jdssc sends neither.
+
+##### Found by
+
+Claude Opus 5.5 (`claude-opus-5-5`), on 2026-12-17, in a scan that answered every REST call with a code-500 error object without `errno`.
+The user asked for the scan.
+
+##### Assigned to
+
+[impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1, which completes `errno`.
+
+#### bug_plugin_jdssc_rest_error_object_without_class_raises_key_error
+
+##### Where
+
+- `delete_target`, [rest.py:614–616](../../jdssc/jdssc/jovian_common/rest.py#L614-L616)
+- `delete_nas_volume`, [rest.py:1766–1768](../../jdssc/jdssc/jovian_common/rest.py#L1766-L1768)
+- `get_share`, [rest.py:1783–1785](../../jdssc/jdssc/jovian_common/rest.py#L1783-L1785)
+
+##### What happens
+
+For a code other than 404, each compares `resp["error"]["class"]` with the class of a missing item.
+It raises `KeyError` when the object has no `class`.
+JovianDSS 2 sends such an object in two cases.
+
+###### A rejected login
+
+Every 401 of JovianDSS 2 has only `message` and `url` ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/hurl/project-status.md?plain=1#L447)).
+So with wrong credentials, the three calls raise `KeyError` where they would raise a jdssc error.
+
+###### A share read during the share comment fault
+
+JovianDSS 2 answers a share read with code 500 and no `class` or `errno` during the share comment fault.
+The recordings hold 2487 such replies ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss2/v4/d/shares/+sharename+/GET-doc#L39-L46)).
+
+##### Effect
+
+On JovianDSS 2, a rejected login or a share read during the share comment fault ends in a Python error.
+
+##### Evidence
+
+The recordings of JovianDSS 2 named under each case, and code reading.
+
+##### Found by
+
+The full code review of v1.0.0, dated 2026-07-28, found that these three calls index the error object without a check ([D10](../issues/code-review-v1.0.0-full.md#d10-medium--none-unsafe-rest-error-handling)).
+The review does not name who ran it, or which model.
+Claude Opus 5.5 (`claude-opus-5-5`) matched the fault to the replies of JovianDSS 2 on 2026-12-17, in its scan of every REST call.
+
+##### Assigned to
+
+[impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1, which completes `class`.
+
+#### bug_plugin_jdssc_rest_general_error_message_names_no_http_code
+
+##### Where
+
+`_general_error`, [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130).
+
+##### What happens
+
+The message reads the `code` field of the error object, which no recorded error object has.
+So every general error reads "code: Unknown".
+
+##### Effect
+
+The message does not say whether the appliance answered 400, 404 or 500.
+
+##### Evidence
+
+Code reading.
+The error objects of the recordings hold `class`, `errno`, `message` and `url` only.
+
+##### Found by
+
+A live run on pve-91-1, on 2026-08-12, saw that the HTTP code is lost on its way to the error message ([ISSUES.md, Issue 10](../issues/ISSUES.md#issue-10-activation-retry-ladder-retries-non-retryable-errors)).
+The commit that added that text, `13d3f95`, calls the file an AI-generated issue list, and names no model.
+Claude Opus 5.5 (`claude-opus-5-5`) traced the message to `_general_error` on 2026-12-17, while writing this document.
+
+##### Assigned to
+
+[impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1.
+
+#### bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure
+
+##### Where
+
+- The hook `_handle_500`, [rest_proxy.py:294–322](../../jdssc/jdssc/jovian_common/rest_proxy.py#L294-L322).
+- The catch-all of the request loop, [rest_proxy.py:197–201](../../jdssc/jdssc/jovian_common/rest_proxy.py#L197-L201).
+
+##### What happens
+
+The hook raises `JDSSOSException` inside the send.
+The loop takes it as a failed send and goes on with the next host.
+Once every round is spent, it raises `JDSSCommunicationFailure`.
+An OS error without `errno` raises `KeyError` in the hook, with the same result.
+The diagram shows a request whose every attempt meets an OS error reply.
+
+```mermaid
+sequenceDiagram
+    participant C as REST call in rest.py
+    participant R as request, the loop of the proxy
+    participant S as _send and the hook _handle_500
+    participant A as Appliance
+    C->>R: request
+    loop each of 17 rounds, by default
+        loop each host
+            R->>S: send to the host
+            S->>A: the request
+            A-->>S: 500, class ScstAdminError
+            S--xR: the hook raises JDSSOSException
+            Note over R: the catch-all takes it as a failed send, and goes on with the next host
+        end
+        Note over R: sleeps 3 seconds
+    end
+    R--xC: raises JDSSCommunicationFailure
+```
+
+##### Effect
+
+The caller sees a communication failure in place of the appliance's message.
+
+##### Evidence
+
+Code reading, and a run with a fake connection ([Measurements](#measurements)).
+In that run, every call answered with `ScstAdminError` raised `JDSSCommunicationFailure`.
+No recording shows either class ([gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes)).
+
+##### Found by
+
+The full code review of v1.0.0, dated 2026-07-28, found it as [D1](../issues/code-review-v1.0.0-full.md#d1-high--transport-retriesmasks-genuine-storage-errors).
+The review does not name who ran it, or which model.
+Claude Opus 5.5 (`claude-opus-5-5`) found it again on 2026-12-17, in its scan of every REST call.
+
+##### Assigned to
+
+[impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends), stage 2.
+
+#### bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error
+
+##### Where
+
+- `extend_lun`, [rest.py:257–281](../../jdssc/jdssc/jovian_common/rest.py#L257-L281)
+- `delete_lun`, [rest.py:435–512](../../jdssc/jdssc/jovian_common/rest.py#L435-L512)
+- `create_target`, [rest.py:539–592](../../jdssc/jdssc/jovian_common/rest.py#L539-L592)
+- `delete_target_user`, [rest.py:873–896](../../jdssc/jdssc/jovian_common/rest.py#L873-L896)
+- `attach_target_vol`, [rest.py:962–1011](../../jdssc/jdssc/jovian_common/rest.py#L962-L1011)
+- `create_share`, [rest.py:1790–1837](../../jdssc/jdssc/jovian_common/rest.py#L1790-L1837)
+- `delete_share`, [rest.py:1839–1854](../../jdssc/jdssc/jovian_common/rest.py#L1839-L1854)
+- `extend_nas_volume`, [rest.py:2143–2167](../../jdssc/jdssc/jovian_common/rest.py#L2143-L2167)
+
+##### What happens
+
+Each takes one success code, such as 201 or 204.
+Another success code goes down the error path with `"error": null`, where the call raises `AttributeError` or `TypeError`.
+
+##### Effect
+
+An operation that the appliance carried out ends in a Python error.
+
+##### Evidence
+
+Code reading, and a run of every call with code 200 ([Measurements](#measurements)).
+The recordings show each of these requests answered with the code that its call expects.
+
+##### Found by
+
+Claude Opus 5.5 (`claude-opus-5-5`), on 2026-12-17, in a scan that answered every REST call with a success code that the call does not expect.
+The user asked for the scan.
+
+##### Assigned to
+
+Not assigned: [question 2](#open-questions) decides what such a code means.
 
 ### Code segments
 [Code_segments](#code-segments)
@@ -832,82 +1152,6 @@ The diff applies after stage 1.
          """Return address of currently used host."""
 ```
 
-### Error replies in the current code
-[Error_replies_in_the_current_code](#error-replies-in-the-current-code)
-
-Each finding is a reply of the appliance that a REST call or the proxy does not turn into the jdssc error it should.
-The places are in `rest.py` and `rest_proxy.py` of the current code.
-
-#### bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error
-
-| | |
-|---|---|
-| Where | `_general_error`, [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130). About twenty more lines that test `'message' in resp['error']` or `'class' in resp.get('error', {})`, such as [rest.py:469](../../jdssc/jdssc/jovian_common/rest.py#L469), [rest.py:588](../../jdssc/jdssc/jovian_common/rest.py#L588) and [rest.py:1848](../../jdssc/jdssc/jovian_common/rest.py#L1848) |
-| What happens | for a reply with a failure code and `"error": null`, `_general_error` calls `get` on `None` and raises `AttributeError`. The other lines raise `TypeError` |
-| Effect | 56 of the 59 calls raise a Python error. The handlers of the driver, the commands and the plugin do not run, and jdssc exits with status 1 and a traceback |
-| Evidence | code reading, and a run of every call through the proxy ([Measurements](#measurements)). The [issue](../issues/jdssc-failed-reply-without-error-object.md) shows the effect on a disk delete. No recording shows such a reply ([gap_jdss_rest_failed_reply_without_error_object](#gap_jdss_rest_failed_reply_without_error_object)) |
-| Assigned to | [impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed) and [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1 |
-
-#### bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error
-
-| | |
-|---|---|
-| Where | `modify_property_lun` [rest.py:430](../../jdssc/jdssc/jovian_common/rest.py#L430), `create_snapshot` [rest.py:1066](../../jdssc/jdssc/jovian_common/rest.py#L1066), `create_volume_from_snapshot` [rest.py:1110](../../jdssc/jdssc/jovian_common/rest.py#L1110), `delete_snapshot` [rest.py:1171](../../jdssc/jdssc/jovian_common/rest.py#L1171), `get_snapshot_rollback` [rest.py:1643](../../jdssc/jdssc/jovian_common/rest.py#L1643) |
-| What happens | on code 500 with an error object, each reads `resp["error"]["errno"]`, and raises `KeyError` when the object has no `errno` |
-| Effect | the call raises a Python error where it would raise a general jdssc error |
-| Evidence | code reading. The recordings hold code-500 replies without `errno` to a snapshot delete: under the path of a dataset, and for names that are not valid UTF-8 ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/snapshots/+snapshotname+/DELETE-doc#L48-L58)). jdssc sends neither |
-| Assigned to | [impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1 |
-
-#### bug_plugin_jdssc_rest_error_object_without_class_raises_key_error
-
-| | |
-|---|---|
-| Where | `delete_target` [rest.py:614–616](../../jdssc/jdssc/jovian_common/rest.py#L614-L616), `delete_nas_volume` [rest.py:1766–1768](../../jdssc/jdssc/jovian_common/rest.py#L1766-L1768), `get_share` [rest.py:1783–1785](../../jdssc/jdssc/jovian_common/rest.py#L1783-L1785) |
-| What happens | for a code other than 404, each compares `resp["error"]["class"]` with the class of a missing item, and raises `KeyError` when the object has no `class` |
-| Effect | on JovianDSS 2, a rejected login makes these three calls raise a Python error, and a share read during the share comment fault does too |
-| Evidence | the recordings of JovianDSS 2. Every 401 has only `message` and `url` ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/hurl/project-status.md?plain=1#L447)). 2487 share reads answered 500 without `class` or `errno` ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss2/v4/d/shares/+sharename+/GET-doc#L39-L46)) |
-| Assigned to | [impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1 |
-
-#### bug_plugin_jdssc_rest_general_error_message_names_no_http_code
-
-| | |
-|---|---|
-| Where | `_general_error`, [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130) |
-| What happens | the message reads the `code` field of the error object, which no recorded error object has. So every general error reads "code: Unknown" |
-| Effect | the message does not say whether the appliance answered 400, 404 or 500 |
-| Evidence | code reading. The error objects of the recordings hold `class`, `errno`, `message` and `url` only |
-| Assigned to | [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1 |
-
-#### bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure
-
-| | |
-|---|---|
-| Where | the hook `_handle_500`, [rest_proxy.py:294–322](../../jdssc/jdssc/jovian_common/rest_proxy.py#L294-L322), and the catch-all of the request loop, [rest_proxy.py:197–201](../../jdssc/jdssc/jovian_common/rest_proxy.py#L197-L201) |
-| What happens | the hook raises `JDSSOSException` inside the send. The loop takes it as a failed send, sends the request to the next host, and raises `JDSSCommunicationFailure` once every round is spent. An OS error without `errno` raises `KeyError` in the hook, with the same result |
-| Effect | the request reaches the appliance once per host in each of 17 rounds, for at least 51 seconds by default. The caller sees a communication failure in place of the appliance's message |
-| Evidence | code reading, and a run with a fake connection, in which every call answered with `ScstAdminError` sent its request in every round ([Measurements](#measurements)). No recording shows either class ([gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes)) |
-| Assigned to | [impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends), stage 2, for the error that the caller sees. The resends stay, by [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept) |
-
-#### bug_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error
-
-| | |
-|---|---|
-| Where | `is_target_lun` [rest.py:923](../../jdssc/jdssc/jovian_common/rest.py#L923), `get_snapshots` [rest.py:1237](../../jdssc/jdssc/jovian_common/rest.py#L1237), `get_snapshots_page` [rest.py:1433](../../jdssc/jdssc/jovian_common/rest.py#L1433), `get_volume_snapshots_page` [rest.py:1479](../../jdssc/jdssc/jovian_common/rest.py#L1479), `get_nas_volume_snapshots_page` [rest.py:1533](../../jdssc/jdssc/jovian_common/rest.py#L1533), `get_shares_page` [rest.py:2121](../../jdssc/jdssc/jovian_common/rest.py#L2121), `get_targets_page` [rest.py:2140](../../jdssc/jdssc/jovian_common/rest.py#L2140) |
-| What happens | each reads `entries` or `lun` of `data` without checking it, and raises `KeyError` when the key is missing |
-| Effect | a success reply of another shape ends in a Python error |
-| Evidence | code reading, and a run with `"data": {}` ([Measurements](#measurements)). No recording shows such a reply |
-| Assigned to | not assigned: a success reply lies outside this document's problem ([Future work](#future-work-success-replies-without-the-expected-data)) |
-
-#### bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error
-
-| | |
-|---|---|
-| Where | `extend_lun` [rest.py:257–281](../../jdssc/jdssc/jovian_common/rest.py#L257-L281), `delete_lun` [rest.py:435–512](../../jdssc/jdssc/jovian_common/rest.py#L435-L512), `create_target` [rest.py:539–592](../../jdssc/jdssc/jovian_common/rest.py#L539-L592), `delete_target_user` [rest.py:873–896](../../jdssc/jdssc/jovian_common/rest.py#L873-L896), `attach_target_vol` [rest.py:962–1011](../../jdssc/jdssc/jovian_common/rest.py#L962-L1011), `create_share` [rest.py:1790–1837](../../jdssc/jdssc/jovian_common/rest.py#L1790-L1837), `delete_share` [rest.py:1839–1854](../../jdssc/jdssc/jovian_common/rest.py#L1839-L1854), `extend_nas_volume` [rest.py:2143–2167](../../jdssc/jdssc/jovian_common/rest.py#L2143-L2167) |
-| What happens | each takes one success code, such as 201 or 204. Another success code goes down the error path with `"error": null`, where the call raises `AttributeError` or `TypeError` |
-| Effect | an operation that the appliance carried out ends in a Python error |
-| Evidence | code reading, and a run of every call with code 200 ([Measurements](#measurements)). The recordings show each of these requests answered with the code that its call expects |
-| Assigned to | not assigned: [question 2](#open-questions) decides what such a code means |
-
 ### Evidence
 [Evidence](#evidence)
 
@@ -942,7 +1186,7 @@ The runs show what the code does with a reply, not whether the appliance sends i
 |---|---|
 | Kind | a situation never recorded |
 | Situation | a reply of class `opene.tools.scstadmin.ScstAdminError` or `exceptions.OSError` |
-| Why it matters | the hook, [bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure), decision 3 and the [future work on the resends](#future-work-resends-of-an-os-error-reply) rest on it. No one knows how often such an error comes, or whether a second attempt survives it |
+| Why it matters | the hook, [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure), [kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round](#kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round) and decision 3 rest on it. No one knows how often such an error comes, or whether a second attempt survives it |
 | Result | not seen in the recordings |
 
 #### gap_lab_jdssc_against_jovian_dss_2
@@ -965,11 +1209,157 @@ The first two need recordings of the appliance under faults that no test has bro
 
 | Names and IDs | Meaning | Source |
 |---|---|---|
-| `bug_`, `gap_`, `rule_`, `impl_` | Findings, evidence gaps, requirements and work items | [pve-testing registry](https://github.com/open-e/pve-testing/blob/f259362/issues/README.md) |
+| `bug_`, `kisoofs_`, `gap_`, `rule_`, `impl_` | Findings, known issues out of scope, evidence gaps, requirements and work items | [pve-testing registry](https://github.com/open-e/pve-testing/blob/f259362/issues/README.md) |
 | `aopt_`, `td_`, `tbl_`, question numbers | Options, decisions, tables and questions | This document |
 | F-16 | Review finding on the REST retries | [Review of commit 4e6281d](../issues/code-review-4e6281d.md#f-16-rest-failover-retry-window-cut-below-joviandss-vip-failover-time) |
 | JovianDSS 1, JovianDSS 2 | The two appliance releases of the recordings, `jdss1/` and `jdss2/` there | [Recordings README](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/README.md?plain=1#L8-L9) |
 | 0010 | Number shared with the JWT authentication design | [Decision 1](#1-td_adr_record_number_0010_shared_with_jwt_design) |
+
+### Known issues out of scope
+[Known_issues_out_of_scope](#known-issues-out-of-scope)
+
+Each known issue is a fault that this document found and decided not to address.
+Each entry says why, and who takes it.
+
+#### kisoofs_plugin_jdssc_list_volumes_turns_jdss_error_into_python_exception
+
+##### Where
+
+`list_volumes`, [driver.py:1930–1938](../../jdssc/jdssc/jovian_common/driver.py#L1930-L1938).
+
+##### What happens
+
+It passes `JDSSCommunicationFailure` on.
+It logs any other jdssc error, and raises a plain `Exception` with the error's message.
+Neither caller in `volumes.py` catches that `Exception`. [volumes.py:248](../../jdssc/jdssc/volumes.py#L248), [volumes.py:281–289](../../jdssc/jdssc/volumes.py#L281-L289)
+
+##### Effect
+
+A volume list that fails with a jdssc error ends in a traceback and status 1, past the handlers of the commands.
+
+##### Evidence
+
+Code reading.
+
+##### Found by
+
+Claude Opus 5.5 (`claude-opus-5-5`), on 2026-12-18, by code reading while it weighed risk 1 of stage 2.
+
+##### Why out of scope
+
+The fault is in the driver, and this document changes only the REST layer (priority 5, [Decision](#decision)).
+
+##### Left to
+
+Nobody yet: no record or issue takes it.
+
+#### kisoofs_plugin_jdssc_rest_proxy_plain_text_401_exits_past_handlers
+
+##### Where
+
+`_send`, [rest_proxy.py:280–285](../../jdssc/jdssc/jovian_common/rest_proxy.py#L280-L285).
+
+##### What happens
+
+On a 401 reply whose body is the text `401 unauthorized`, it logs an authentication error and calls `exit(1)`.
+Its comment asks for a dedicated exception.
+
+##### Effect
+
+jdssc ends with status 1, past every handler of the driver and the commands, as a Python error does, but on purpose.
+
+##### Evidence
+
+Code reading.
+JovianDSS 1 answers every rejected login this way ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/hurl/project-status.md?plain=1#L447)).
+
+##### Found by
+
+The full code review of v1.0.0, dated 2026-07-28, found that this exit passes all cleanup of the driver ([D11](../issues/code-review-v1.0.0-full.md#d11-medium--transport-retry-semantics-resend-non-idempotent-requests)).
+The review does not name who ran it, or which model.
+
+##### Why out of scope
+
+The exit is deliberate and logs a clear message.
+It is not an error reply that jdssc misreads.
+
+##### Left to
+
+[Future work: 401 replies in plain text](#future-work-401-replies-in-plain-text).
+
+#### kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round
+
+##### Where
+
+The catch-all of the request loop, [rest_proxy.py:197–201](../../jdssc/jdssc/jovian_common/rest_proxy.py#L197-L201).
+
+##### What happens
+
+The loop sends a request that got an OS error reply again, once per host in each of 17 rounds.
+The sequence diagram of [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure) shows the path.
+
+##### Effect
+
+A create reaches the appliance again in each round, and the caller waits at least 51 seconds for the error.
+
+##### Evidence
+
+Code reading, and the run with a fake connection under [Measurements](#measurements).
+Each call answered with `ScstAdminError` sent its request in every round.
+The gap [gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes) holds here too.
+
+##### Found by
+
+The full code review of v1.0.0, dated 2026-07-28, found the resends: 17 per host, 3 seconds apart ([D1](../issues/code-review-v1.0.0-full.md#d1-high--transport-retriesmasks-genuine-storage-errors)).
+Its finding [D11](../issues/code-review-v1.0.0-full.md#d11-medium--transport-retry-semantics-resend-non-idempotent-requests) adds that a POST goes to each host again.
+The review does not name who ran it, or which model.
+
+##### Why out of scope
+
+Ending the resends would fail an operation whose OS error passes on a later attempt, against priority 1.
+[Decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept) keeps them.
+
+##### Left to
+
+[Future work: resends of an OS error reply](#future-work-resends-of-an-os-error-reply).
+
+#### kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error
+
+##### Where
+
+- `is_target_lun`, [rest.py:923](../../jdssc/jdssc/jovian_common/rest.py#L923)
+- `get_snapshots`, [rest.py:1237](../../jdssc/jdssc/jovian_common/rest.py#L1237)
+- `get_snapshots_page`, [rest.py:1433](../../jdssc/jdssc/jovian_common/rest.py#L1433)
+- `get_volume_snapshots_page`, [rest.py:1479](../../jdssc/jdssc/jovian_common/rest.py#L1479)
+- `get_nas_volume_snapshots_page`, [rest.py:1533](../../jdssc/jdssc/jovian_common/rest.py#L1533)
+- `get_shares_page`, [rest.py:2121](../../jdssc/jdssc/jovian_common/rest.py#L2121)
+- `get_targets_page`, [rest.py:2140](../../jdssc/jdssc/jovian_common/rest.py#L2140)
+
+##### What happens
+
+Each reads `entries` or `lun` of `data` without checking it, and raises `KeyError` when the key is missing.
+
+##### Effect
+
+A success reply of another shape ends in a Python error.
+
+##### Evidence
+
+Code reading, and a run with `"data": {}` ([Measurements](#measurements)).
+No recording shows such a reply.
+
+##### Found by
+
+Claude Opus 5.5 (`claude-opus-5-5`), on 2026-12-17, in a scan that answered every REST call with code 200 and data without `entries` or `lun`.
+The user asked for the scan.
+
+##### Why out of scope
+
+This document treats error replies, and these are success replies ([Options considered](#options-considered)).
+
+##### Left to
+
+[Future work: success replies without the expected data](#future-work-success-replies-without-the-expected-data).
 
 ### Measurements
 [Measurements](#measurements)

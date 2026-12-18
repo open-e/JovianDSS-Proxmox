@@ -505,10 +505,10 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 ```yaml
 - name: rule_adr_names_entries_named_not_numbered
   rule: |
-    Findings, gaps, compliance rules, architectural options,
-    implementation items and tactical decisions are named
-    `<kind>_<area>_<slug>`, not numbered. A tactical decision also keeps
-    the number of its question.
+    Findings, known issues out of scope, gaps, compliance rules,
+    architectural options, implementation items and tactical decisions are
+    named `<kind>_<area>_<slug>`, not numbered. A tactical decision also
+    keeps the number of its question.
   desc: |
     a human reader has to keep track of what is referenced. A name says
     what the thing is; a letter and a number say nothing, are hard to
@@ -525,21 +525,27 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 
 - name: rule_adr_names_kind_comes_first
   rule: |
-    The kind comes first and says what is named: a finding, a gap, a
-    rule, an architectural option or an implementation item.
+    The kind comes first and says what is named: a finding, a known issue
+    out of scope, a gap, a rule, an architectural option or an
+    implementation item.
   mapping:
     bug:
       names: behaviour of the code that is wrong
-      heading: the Appendix catalogue of its subject
+      heading: Appendix, Bugs
     crash:
       names: a panic the code can reach
       heading: Appendix, Crashes
     dataloss:
       names: a wrong result that loses or corrupts data
-      heading: Appendix
+      heading: Appendix, Data loss
     security:
       names: a finding of the security review
       heading: Appendix, Security findings
+    kisoofs:
+      names: |
+        a known issue out of scope: something wrong that the record found
+        and decided not to address
+      heading: Appendix, Known issues out of scope
     gap:
       names: |
         evidence that is missing: a case no recording shows
@@ -565,9 +571,11 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
     is or prescribes what is done.
   definitions: |
     `bug`, `crash`, `dataloss` and `security` are findings: they describe
-    what is, and their field table says where, what happens, the
-    evidence, and which implementation item, stage or commit they are
-    assigned to ([Appendix](#appendix)). A gap says what no source shows,
+    what is, and their aspects say where, what happens, the evidence, who
+    found them, and which implementation item, stage or commit they are
+    assigned to ([Appendix](#appendix)). A known issue out of scope
+    describes what is, as a finding does, and its aspects say why the
+    record leaves it and who takes it. A gap says what no source shows,
     and its field table why that matters and what the attempts to close
     it showed. A rule says what must hold. An architectural option says
     how the problem could be solved. An implementation item says what is
@@ -618,14 +626,15 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 
 - name: rule_adr_names_named_entry_has_heading
   rule: |
-    Each thing the record describes under a name has a `####` heading,
-    the reference point that the rest of the record and other documents
-    link to: in the Appendix for findings, gaps and rules, each with a
-    field table under it; in Options considered for architectural
-    options and in What changes for implementation items, both prose. A
-    tactical decision has its heading in Tactical decisions: the question
-    number, then the name in code font, `` #### 3 `td_<area>_<slug>` ``.
-    Its anchor is the two joined, `#3-td_<area>_<slug>`.
+    Each thing the record describes under a name has a `####` heading, the
+    reference point that the rest of the record and other documents link to:
+    in the Appendix for findings and known issues out of scope, each with
+    its aspects under `#####` headings, and for gaps and rules, each with a
+    field table; in Options considered for architectural options and in
+    What changes for implementation items, both prose. A tactical decision
+    has its heading in Tactical decisions: the question number, then the
+    name in code font, `` #### 3 `td_<area>_<slug>` ``. Its anchor is the
+    two joined, `#3-td_<area>_<slug>`.
   desc: |
     the heading is its own anchor and a single word, so `*` in vim and a
     link on GitHub both reach it; such headings need no self-anchor line
@@ -760,10 +769,11 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 
 ## References
 
-A record refers by name to the things it describes: findings, evidence gaps,
-compliance rules, architectural options, implementation items, tactical
-decisions and tables. This section describes each kind of name in one place.
-Each kind links the rules that govern it, and those rules stay where they are.
+A record refers by name to the things it describes: findings, known issues
+out of scope, evidence gaps, compliance rules, architectural options,
+implementation items, tactical decisions and tables. This section describes
+each kind of name in one place. Each kind links the rules that govern it, and
+those rules stay where they are.
 
 Every name but a table's tag has the form `<kind>_<area>_<slug>`. The kind
 says what is named. The area says which system it belongs to. The slug catches
@@ -785,10 +795,11 @@ for every kind:
 
 | Kind | Names | Heading |
 |---|---|---|
-| `bug` | behaviour of the code that is wrong | Appendix, the catalogue of its subject |
+| `bug` | behaviour of the code that is wrong | Appendix, Bugs |
 | `crash` | a panic the code can reach | Appendix, Crashes |
-| `dataloss` | a wrong result that loses or corrupts data | Appendix |
+| `dataloss` | a wrong result that loses or corrupts data | Appendix, Data loss |
 | `security` | a finding of the security review | Appendix, Security findings |
+| `kisoofs` | a known issue out of scope: something wrong that the record found and decided not to address | Appendix, Known issues out of scope |
 | `gap` | evidence that is missing | Appendix, Evidence gaps |
 | `rule` | a compliance rule the code is checked against | Appendix, What "compliant" means |
 | `aopt` | an architectural option: a way the problem could be solved | Options considered |
@@ -807,49 +818,199 @@ A finding describes what is: a fault of the code. There are four kinds. A
 can reach. A `dataloss` is a wrong result that loses or corrupts data. A
 `security` finding comes from the security review.
 
-Each finding has a `####` heading in the Appendix. A `bug` stands in the
-catalogue of its subject, which is a `###` section of its own. A `crash`
-stands under Crashes, a `security` finding under Security findings, and a
-`dataloss` in the Appendix. The Appendix describes each finding once. The rest
-of the record refers to it by its name.
+Each finding has a `####` heading in the Appendix, in the part of its kind: a
+`bug` under Bugs, a `crash` under Crashes, a `dataloss` under Data loss and a
+`security` finding under Security findings. Each part is a `###` section of
+the Appendix. The Appendix describes each finding once. The rest of the record
+refers to it by its name.
 
-Under its heading, a finding has a field table: two columns without a header,
-the field in the first and its value in the second. The fields come in this
-order. Where gives the file, line and function, or the call. What happens
-gives the fault, in the present tense. Effect says what a user or a caller
-sees, where that is not plain from the fault. Evidence names what shows the
-fault: a recording, a live run, a code reading, or another document's finding.
-Assigned to says who takes the finding. A catalogue opens with one or two
-sentences on what its entries have in common. It may name the parts of the
-fault in its own words, the same in every entry.
+Under its heading, a finding is described in subsections, one `#####` heading
+per aspect, in this order: Where, What happens, Effect, Evidence, Found by and
+Assigned to. Where gives the file, line and function, or the call, as a list
+when there are several. What happens gives the fault, in the present tense.
+Effect says what a user or a caller sees, where that is not plain from the
+fault. Evidence names what shows the fault: a recording, a live run, a code
+reading, or another document's finding. Found by says who found the fault,
+when and how. Assigned to says who takes the finding. Each part opens with one
+or two sentences on what its entries have in common.
+
+An aspect holds what the fault needs: sentences, a list, a table, a code
+excerpt or a diagram. A fault that runs through several functions gets a call
+graph, a Mermaid `flowchart` with one node per function. A fault that runs
+between processes or hosts, such as the plugin, jdssc and the appliance, gets
+a `sequenceDiagram`. A sentence before a diagram says what it shows, and the
+text states the fault without it. A fault with several paths or causes splits
+What happens under `######` headings, one per path. A part may also name the
+parts of a fault in its own words, as `######` headings that are the same in
+every entry of the part. A short fault takes a sentence or two per aspect.
+
+The aspect headings repeat in every entry, so GitHub numbers their anchors by
+position, and an anchor moves when an entry is added. A link goes to the
+entry's name, never to an aspect. A record written before 2026-12-18 keeps its
+field tables until it is revised.
+
+Found by names who found the fault first: a person, a review, another record
+or an AI model. A model is named with its name and its model ID, such as
+Claude Opus 5.5 (`claude-opus-5-5`), and as a subagent where it was one. The
+aspect gives the date, the method, such as a code reading, a scan or a live
+run, and the document that records the finding, as a link. Where the source
+does not name who found it, the aspect says so. Where several found the fault,
+it names the first, then those who found more of it. Found by stays when a
+finding becomes a known issue. Evidence says what shows the fault; Found by
+says where the knowledge of it comes from.
 
 Assigned to links the implementation item, stage or commit of the record that
-takes the finding. When the record leaves the finding, the row names the
-record, design or tracker entry that takes it, or says "not assigned" with the
-reason. The row says who has the finding, not that it is fixed, so it stays
-true before and after the work. The implementation item names the finding in
-return, so a reader goes from the fault to its fix and back. A Testing step
-may name the finding it comes from.
+takes the finding. While a question of the record still decides whether the
+record takes it, the aspect says "not assigned" and links that question. A
+finding that the record decides not to address becomes a known issue out of
+scope, described under `kisoofs_` below. The aspect says who has the finding,
+not that it is fixed, so it stays true before and after the work. The
+implementation item names the finding in return, so a reader goes from the
+fault to its fix and back. A Testing step may name the finding it comes from.
 
 The rules behind this are under [Names, not IDs](#names-not-ids) and
 [Appendix](#appendix).
 
 #### Example
 
-A `bug` whose fault shows only on a newer version of a system the code depends
-on. Its Effect says what the fault leaves behind, and Assigned to links its
-item and stage.
+A `bug` whose fault runs between the request loop of a REST client and the
+appliance. What happens draws the path as a sequence diagram. Found by names
+the review that found the fault first, and the model that found it again.
+
+````markdown
+#### bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure
+
+##### Where
+
+- The hook `_handle_500`, [rest_proxy.py:294–322](../../jdssc/jdssc/jovian_common/rest_proxy.py#L294-L322).
+- The catch-all of the request loop, [rest_proxy.py:197–201](../../jdssc/jdssc/jovian_common/rest_proxy.py#L197-L201).
+
+##### What happens
+
+The hook raises `JDSSOSException` inside the send.
+The loop takes it as a failed send and goes on with the next host.
+Once every round is spent, it raises `JDSSCommunicationFailure`.
+An OS error without `errno` raises `KeyError` in the hook, with the same result.
+The diagram shows a request whose every attempt meets an OS error reply.
+
+```mermaid
+sequenceDiagram
+    participant C as REST call in rest.py
+    participant R as request, the loop of the proxy
+    participant S as _send and the hook _handle_500
+    participant A as Appliance
+    C->>R: request
+    loop each of 17 rounds, by default
+        loop each host
+            R->>S: send to the host
+            S->>A: the request
+            A-->>S: 500, class ScstAdminError
+            S--xR: the hook raises JDSSOSException
+            Note over R: the catch-all takes it as a failed send, and goes on with the next host
+        end
+        Note over R: sleeps 3 seconds
+    end
+    R--xC: raises JDSSCommunicationFailure
+```
+
+##### Effect
+
+The caller sees a communication failure in place of the appliance's message.
+
+##### Evidence
+
+Code reading, and a run with a fake connection ([Measurements](#measurements)).
+In that run, every call answered with `ScstAdminError` raised `JDSSCommunicationFailure`.
+No recording shows either class ([gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes)).
+
+##### Found by
+
+The full code review of v1.0.0, dated 2026-07-28, found it as [D1](../issues/code-review-v1.0.0-full.md#d1-high--transport-retriesmasks-genuine-storage-errors).
+The review does not name who ran it, or which model.
+Claude Opus 5.5 (`claude-opus-5-5`) found it again on 2026-12-17, in its scan of every REST call.
+
+##### Assigned to
+
+[impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends), stage 2.
+````
+
+### `kisoofs_`
+
+A known issue out of scope names something wrong that the record found and
+decided not to address. It may be a fault of the code, a fault of a system the
+code depends on, or behaviour that the record keeps on purpose. The record
+keeps it so that what was learned is not lost, and so that a reader sees that
+the issue is known and left, not overlooked.
+
+Each known issue out of scope has a `####` heading in the Appendix, under
+Known issues out of scope. Under it stand the aspects of a finding, each under
+a `#####` heading, with Why out of scope and Left to in place of Assigned to:
+Where, What happens, Effect, Evidence, Found by, Why out of scope and Left to.
+Why out of scope gives the reason, and links the decision, question or option
+that leaves the issue.
+Left to names who takes it: a Future work subsection of the record, another
+record or design, an issue file or a tracker entry, or "nobody" with the
+reason. The part opens with one or two sentences on what its entries have in
+common.
+
+An issue becomes a known issue out of scope only through a decision. While a
+question still decides it, it stays a finding whose Assigned to aspect names
+the question. Once the record decides not to address it, it gets a `kisoofs_`
+name, and the registry marks the finding's name superseded. A known issue that
+the record later takes becomes a finding again, under a new name, in the same
+way.
+
+A Future work subsection that keeps what the next record needs links the
+known issue, and does not describe the fault again. A risk or a Testing step
+that meets a known issue links it.
+
+The rules behind this are under [Names, not IDs](#names-not-ids) and
+[Appendix](#appendix).
+
+#### Example
+
+A fault found next to the work and left to a later record. Why out of scope
+says why it lies outside the problem, and Left to links the Future work that
+keeps it.
 
 ```markdown
-#### bug_plugin_nfs_volume_snapshot_mount_private_path_dies_on_guest_volume_type
+#### kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error
 
-| | |
-|---|---|
-| Where | [`OpenEJovianDSSNFSPlugin.pm:198-212`](../../OpenEJovianDSSNFSPlugin.pm#L198-L212), `volume_snapshot_mount_private_path`. `_path` calls it for a snapshot ([`:184-195`](../../OpenEJovianDSSNFSPlugin.pm#L184-L195)) |
-| What happens | it turns the volume type into a directory with pve-storage's table of directories by content type. The table has `images`, but not `vm-vol`, `vm-state` or `ct-vol`, so the function dies with `unknown vtype`. The parser that the plugin inherits answers these types as soon as the plugin reports version 17 |
-| Effect | the plugin cannot give the path of any snapshot of a guest volume, so every rollback fails. It fails at [`:507`](../../OpenEJovianDSSNFSPlugin.pm#L507), after the snapshot was published as a share and mounted, and before the cleanup of [`:654-686`](../../OpenEJovianDSSNFSPlugin.pm#L654-L686) runs. So the snapshot's share stays on the appliance, and stays mounted on the node |
-| Evidence | code reading against pve-storage `src/PVE/Storage/Plugin.pm:905-913` and `:1052-1060` |
-| Assigned to | [impl_plugin_nfs_snapshot_paths_guest_volume_type_normalised](#impl_plugin_nfs_snapshot_paths_guest_volume_type_normalised), stage 1 |
+##### Where
+
+- `is_target_lun`, [rest.py:923](../../jdssc/jdssc/jovian_common/rest.py#L923)
+- `get_snapshots`, [rest.py:1237](../../jdssc/jdssc/jovian_common/rest.py#L1237)
+- `get_snapshots_page`, [rest.py:1433](../../jdssc/jdssc/jovian_common/rest.py#L1433)
+- `get_volume_snapshots_page`, [rest.py:1479](../../jdssc/jdssc/jovian_common/rest.py#L1479)
+- `get_nas_volume_snapshots_page`, [rest.py:1533](../../jdssc/jdssc/jovian_common/rest.py#L1533)
+- `get_shares_page`, [rest.py:2121](../../jdssc/jdssc/jovian_common/rest.py#L2121)
+- `get_targets_page`, [rest.py:2140](../../jdssc/jdssc/jovian_common/rest.py#L2140)
+
+##### What happens
+
+Each reads `entries` or `lun` of `data` without checking it, and raises `KeyError` when the key is missing.
+
+##### Effect
+
+A success reply of another shape ends in a Python error.
+
+##### Evidence
+
+Code reading, and a run with `"data": {}` ([Measurements](#measurements)).
+No recording shows such a reply.
+
+##### Found by
+
+Claude Opus 5.5 (`claude-opus-5-5`), on 2026-12-17, in a scan that answered every REST call with code 200 and data without `entries` or `lun`.
+The user asked for the scan.
+
+##### Why out of scope
+
+This document treats error replies, and these are success replies ([Options considered](#options-considered)).
+
+##### Left to
+
+[Future work: success replies without the expected data](#future-work-success-replies-without-the-expected-data).
 ```
 
 ### `gap_`
@@ -994,7 +1155,7 @@ In appendix under a bold line that links back to the item, and the item links to
 The unit tests that show the item works are the implementer's, not the record's.
 
 An item names the findings it closes and the rules it meets. Each of those
-findings names the item in its Assigned to row. A Testing step may name the
+findings names the item in its Assigned to aspect. A Testing step may name the
 item it comes from.
 
 The rules behind this are under [Names, not IDs](#names-not-ids),
@@ -1145,6 +1306,10 @@ before a review, and frozen once Accepted.
     a new finding: |
       a name, a heading in the Appendix, a row in the registry, and links
       from where it matters
+    a finding the record decides not to address: |
+      a `kisoofs_` name with a heading under Known issues out of scope, the
+      finding's heading removed, its registry row marked superseded, and
+      every link to it changed
     a new question: |
       the next number; when decided, it moves to Tactical decisions with
       its number kept
@@ -1677,6 +1842,11 @@ It indexes the decisions and does not restate their arguments.
   - **Why:** what was learned on the way but belongs to the next record is
     kept.
   - **Not:** the design of the future work.
+- **A fault left to a later record is described once, as a known issue out
+  of scope in the Appendix. Its Future work subsection links it and says what
+  the next record needs.**
+  - **Why:** each fact has one place
+    ([How the text is organised](#how-the-text-is-organised)).
 
 ### Advice
 
@@ -1701,21 +1871,25 @@ It indexes the decisions and does not restate their arguments.
   record does not need is left out.**
   - **Why:** a reader finds a part by its name, without knowing an order,
     and the order is the same in every record.
-  - **Example:** a finding catalogue takes its place by its own heading:
-    `Crashes` comes after `Compliance matrix` and before `Dead code`. A
+  - **Example:** `Bugs` comes first, `Crashes` comes after `Compliance
+    matrix`, and `Known issues out of scope` comes after `ID sources`. A
     reference repository takes its place by its name.
 
   | Part | Holds | Form |
   |---|---|---|
+  | Bugs | the findings of kind `bug` | one `bug_` heading per finding, its aspects under `#####` headings, after an opening sentence or two |
   | Code segments | the implementation of the important parts of the code, such as a critical algorithm; for a REST client, the paging: how the pages are loaded and how several pages are merged | one fenced code block per segment, each under a bold line that says what it implements and links to its implementation item, with a sentence or two on what it does |
   | Compliance matrix | where the code stands on each rule | a numbered table with one row per checked unit, such as a call, and a second with one row per rule |
+  | Crashes | the findings of kind `crash` | as Bugs, with `crash_` headings |
+  | Data loss | the findings of kind `dataloss` | as Bugs, with `dataloss_` headings |
   | Dead code | where the record has the part: the code it considers dead, each item with the explanation of why, what becomes of it, and its code | a bullet list by kind (files, functions, types, fields, keys); each item with its place, why it is dead, what becomes of it, and its code under it: as it is, for an item that stays, or as the diff that removes it, for an item that goes |
   | Evidence | the sources the facts come from, how they were checked, and what the check cannot show | a numbered table, one row per source: Source, What it is, Use; then one sentence on which source wins when two disagree |
   | Evidence gaps | what no source shows | one `gap_` heading per gap with a field table; then what the attempts to close them covered, and how the rest would be closed |
-  | Finding catalogues | the findings, one catalogue per subject | one `###` section per catalogue, one finding heading per entry with a field table |
   | ID sources | where the names and every foreign numbering in the record come from | a numbered table: Names and IDs, Meaning, Source |
+  | Known issues out of scope | what the record found and decided not to address | one `kisoofs_` heading per issue, its aspects under `#####` headings, after an opening sentence or two |
   | Measurements | the counts and sizes the record quotes | numbered tables, each under a bold line saying what was measured and on which commit |
   | Reference repositories | a repository the record measures against: what it holds, and the rules for using it | prose and numbered tables; only where the record depends on one |
+  | Security findings | the findings of kind `security` | as Bugs, with `security_` headings |
   | Terms | the jargon | a numbered table: Term, Meaning |
   | What "compliant" means | the rules the code is checked against | one `rule_` heading per rule with a field table |
 
@@ -1754,46 +1928,86 @@ It indexes the decisions and does not restate their arguments.
   - **Not:** one diff for every item, which cannot be taken in part; a diff
     whose context reaches into another item's lines, so that the two apply
     in one order only; a list of names without their code.
-- **A catalogue opens with one or two sentences: what its entries have in
-  common, and anything that holds for all of them.**
+- **A part of findings or of known issues opens with one or two sentences:
+  what its entries have in common, and anything that holds for all of
+  them.**
   - **Why:** what is true of the whole group is said once, not in every
     entry.
   - **Example:** "Error replies the code does not recognise. Each becomes an
     unknown error today."
   - **Not:** a statement in the opening that some entry contradicts.
-- **Every named entry in the Appendix has a field table: two columns without
-  a header, the field in the first and its value in the second, the fields in
-  the order below.**
+- **A finding and a known issue out of scope are described in subsections:
+  one `#####` heading per aspect, the aspects in the order below.**
   - **Why:** a reader who has seen one entry knows where to look in the
-    next.
+    next, and a subsection holds what a table cell cannot: a list, a code
+    excerpt, a diagram.
+  - **Parts:**
+
+  | Entry | Aspects, in order |
+  |---|---|
+  | finding (`bug`, `crash`, `dataloss`, `security`) | **Where**: the file, line and function, or the call; a list when there are several. **What happens**: the fault, in the present tense. **Effect**: what a user or a caller sees, where that is not plain from the fault. **Evidence**: a recording, a live run, a code reading, another document's finding. **Found by**: see below. **Assigned to**: see below |
+  | known issue out of scope (`kisoofs`) | **Where**, **What happens**, **Effect**, **Evidence** and **Found by**: as for a finding. **Why out of scope**: the reason, with a link to the decision, question or option that leaves it. **Left to**: the Future work subsection, record, design, issue file or tracker entry that takes it, or "nobody" with the reason |
+
+  - **Example:** a part may name the fault's parts in its own words, as
+    `######` headings under What happens, the same in every entry of that
+    part: "Struct says" and "Appliance sends" for a type mismatch,
+    "Recorded reply" and "Plugin expects" for an unrecognised error,
+    "Crash" and "Trigger" for a crash.
+  - **Not:** an aspect left empty; an aspect present in some entries of a
+    part and absent in others without a reason; a `#####` heading that is
+    not an aspect; a link to an aspect heading.
+- **A fault that runs through several functions, processes or hosts is
+  drawn under What happens: a call graph or a sequence diagram in
+  Mermaid.**
+  - **Why:** a path through five functions or two hosts reads at a glance
+    in a drawing, and only slowly in sentences.
+  - **Example:** a `flowchart` from the command through the driver to the
+    REST call, with the error's way back to `main`; a `sequenceDiagram` of
+    the request loop, the hook and the appliance, round by round; the
+    `######` headings "A rejected login" and "A share read" for a fault
+    with two causes.
+  - **Not:** a diagram that says what the text does not; a diagram without
+    a sentence before it that says what it shows; line numbers in a
+    diagram, which the links under Where carry.
+- **Every finding and known issue has a Found by aspect: who found the
+  fault first, when, how, and the document that records it. An AI model is
+  named with its name and its model ID.**
+  - **Why:** a reader traces the finding to where it was first seen and to
+    who saw it, and can ask them or repeat their method.
+  - **Example:** "The full code review of v1.0.0, dated 2026-07-28, found
+    it as D1. The review does not name who ran it, or which model.";
+    "Claude Opus 5.5 (`claude-opus-5-5`), as a subagent checking ADR 0011
+    against the code, on 2026-12-17."
+  - **Not:** "AI" or "Claude" without the model; the author of the entry
+    in place of the one who found the fault; a guess where the source names
+    no one.
+- **A gap and a rule have a field table: two columns without a header, the
+  field in the first and its value in the second, the fields in the order
+  below.**
+  - **Why:** a gap or a rule is a few short facts, and a table keeps them
+    side by side.
   - **Parts:**
 
   | Entry | Fields, in order |
   |---|---|
-  | finding (`bug`, `crash`, `dataloss`, `security`) | **Where**: the file, line and function, or the call. **What happens**: the fault, in the present tense. **Effect**: what a user or a caller sees, where that is not plain from the fault. **Evidence**: a recording, a live run, a code reading, another document's finding. **Assigned to**: see below |
   | gap | **Kind**: a request sent differently from the evidence, or a situation never recorded. **What differs** or **Situation**. **Why it matters** or the code that depends on it. **Result**: what the attempts to close it showed, and the finding it became, if any |
   | rule | **Requirement**: what must hold. **Checked against**: the source or the tool that shows it |
 
-  - **Example:** a catalogue may name the fault's parts in its own words,
-    the same in every entry of that catalogue: "Struct says" and "Appliance
-    sends" for a type mismatch, "Recorded reply" and "Plugin expects" for an
-    unrecognised error, "Crash" and "Trigger" for a crash.
-  - **Not:** a field left empty; a field present in some entries of a
-    catalogue and absent in others without a reason.
-- **Every finding has an "Assigned to" row: the implementation item, stage
-  or commit of the record that takes it, as a link; or, when the record
-  leaves it, the record, design or tracker entry that takes it; or "not
-  assigned" with the reason.**
+  - **Not:** a field left empty.
+- **Every finding has an "Assigned to" aspect: the implementation item, stage
+  or commit of the record that takes it, as a link; or, while a question of
+  the record decides it, "not assigned" and that question. A finding that
+  the record decides not to address becomes a known issue out of scope.**
   - **Why:** a reader who lands on a finding sees who has it without
     searching, and the implementation item names the finding in return, so
-    the two link each other. The row says who has the finding, not that it
-    is fixed: a Proposed record has fixed nothing, and the row stays true
-    when the work is done.
+    the two link each other. The aspect says who has the finding, not that
+    it is fixed: a Proposed record has fixed nothing, and the aspect stays
+    true when the work is done.
   - **Example:** "`impl_plugin_rest_error_catalogue`, stage 3"; "the
-    `per_page` commit before stage 1"; "design 0003"; "not assigned: no
-    caller reads the field".
+    `per_page` commit before stage 1"; "not assigned: question 2 decides
+    it".
   - **Not:** "Fixed by", which claims work that has not happened; a finding
-    whose only pointer to its item is in the catalogue's opening sentence.
+    whose only pointer to its item is in the part's opening sentence.
 
 ## Skeleton
 
@@ -1827,15 +2041,19 @@ It indexes the decisions and does not restate their arguments.
   - [Future_work_<slug>](#future-work-<slug>)
 - [Advice](#advice)
 - [Appendix](#appendix)
+  - [Bugs](#bugs)
   - [Code_segments](#code-segments)
   - [Compliance_matrix](#compliance-matrix)
-  - [<catalogue>](#<catalogue>)
+  - [Crashes](#crashes)
+  - [Data_loss](#data-loss)
   - [Dead_code](#dead-code)
   - [Evidence](#evidence)
   - [Evidence_gaps](#evidence-gaps)
   - [ID_sources](#id-sources)
+  - [Known_issues_out_of_scope](#known-issues-out-of-scope)
   - [Measurements](#measurements)
   - [<repository>](#<repository>)
+  - [Security_findings](#security-findings)
   - [Terms](#terms)
   - [What_compliant_means](#what-compliant-means)
 
@@ -2042,8 +2260,42 @@ Re-evaluate when ...
 ## Appendix
 [Appendix](#appendix)
 
-<the parts in alphabetical order of their headings; a catalogue and a
-reference repository go where their own headings fall>
+<the parts in alphabetical order of their headings, each only where the
+record needs it; a reference repository goes where its own heading falls>
+
+### Bugs
+[Bugs](#bugs)
+
+<what the bugs have in common>
+
+#### bug_<area>_<slug>
+
+##### Where
+
+<file:line, function or call; a list when there are several>
+
+##### What happens
+
+<the fault, in the present tense; a call graph or a sequence diagram where it
+runs through several functions or hosts; `######` headings where it has
+several paths>
+
+##### Effect
+
+...
+
+##### Evidence
+
+...
+
+##### Found by
+
+<a person, a review, a record, or a model by name and model ID; the date, the
+method and the document that records it>
+
+##### Assigned to
+
+<impl item, stage or commit; "not assigned: question n decides it">
 
 ### Code segments
 [Code_segments](#code-segments)
@@ -2059,20 +2311,15 @@ or two>
 ### Compliance matrix
 [Compliance_matrix](#compliance-matrix)
 
-### <catalogue by subject>
-[<catalogue>](#<catalogue>)
+### Crashes
+[Crashes](#crashes)
 
-<what the entries have in common>
+<as Bugs, with `crash_` headings>
 
-#### <kind>_<area>_<slug>
+### Data loss
+[Data_loss](#data-loss)
 
-| | |
-|---|---|
-| Where | <file:line, function or call> |
-| What happens | ... |
-| Effect | ... |
-| Evidence | ... |
-| Assigned to | <impl item, stage or commit; another record or tracker entry; "not assigned: <reason>"> |
+<as Bugs, with `dataloss_` headings>
 
 ### Dead code
 [Dead_code](#dead-code)
@@ -2116,6 +2363,42 @@ later record, or removed>
 ### ID sources
 [ID_sources](#id-sources)
 
+### Known issues out of scope
+[Known_issues_out_of_scope](#known-issues-out-of-scope)
+
+<what the issues have in common>
+
+#### kisoofs_<area>_<slug>
+
+##### Where
+
+<file:line, function or call>
+
+##### What happens
+
+...
+
+##### Effect
+
+...
+
+##### Evidence
+
+...
+
+##### Found by
+
+<as for a finding; it stays when a finding becomes a known issue>
+
+##### Why out of scope
+
+<the reason; the decision, question or option that leaves it>
+
+##### Left to
+
+<a Future work subsection, record, design, issue file or tracker entry;
+"nobody: <reason>">
+
 ### Measurements
 [Measurements](#measurements)
 
@@ -2124,6 +2407,11 @@ later record, or removed>
 
 <only where the document measures against a repository: what it holds and
 the rules for using it>
+
+### Security findings
+[Security_findings](#security-findings)
+
+<as Bugs, with `security_` headings>
 
 ### Terms
 [Terms](#terms)
