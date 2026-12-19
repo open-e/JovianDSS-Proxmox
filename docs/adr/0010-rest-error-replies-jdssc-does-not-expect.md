@@ -15,6 +15,8 @@
   - [Key_observations](#key-observations)
 - [Priorities](#priorities)
 - [Options_considered](#options-considered)
+  - [Group_1_reading_an_incomplete_error_object](#group-1-reading-an-incomplete-error-object)
+  - [Group_2_the_error_of_the_OS_error_hook](#group-2-the-error-of-the-os-error-hook)
 - [Decision](#decision)
 - [Tactical_concerns](#tactical-concerns)
   - [Open_questions](#open-questions)
@@ -214,11 +216,14 @@ The user put priority 1 first in [decision 4](#4-td_plugin_jdssc_rest_error_hand
 ## Options considered
 [Options_considered](#options-considered)
 
-Two parts are decided apart: where an incomplete error object becomes readable, and what the proxy does with an error that its hook raises.
+The problem has two parts that are decided apart, and each has a group of options below.
 A success code that a call does not expect is left to [question 2](#open-questions).
 A success reply without its data is left to [later work](#future-work-success-replies-without-the-expected-data).
 
-The first group decides where an incomplete error object becomes readable.
+### Group 1: reading an incomplete error object
+[Group_1_reading_an_incomplete_error_object](#group-1-reading-an-incomplete-error-object)
+
+Each option of this group decides where an incomplete error object becomes readable.
 
 #### aopt_plugin_jdssc_rest_error_object_completed_in_proxy
 
@@ -227,6 +232,7 @@ For a failed reply, `_send` gives the error object every field that the calls re
 `_general_error` accepts a reply without an error object.
 The 59 calls keep their code.
 The option changes `rest_proxy.py` and one function of `rest.py`.
+Its diff, [diff_plugin_jdssc_rest_error_object_completed_in_proxy](#diff_plugin_jdssc_rest_error_object_completed_in_proxy), shows the core of the change.
 
 Advantages: one place covers every call of today and every call added later (priorities 2, 5).
 A complete error object passes unchanged, so every recognised reply keeps its error (priorities 1, 3).
@@ -242,6 +248,7 @@ A call that reads a fourth field would raise a Python error again (priority 2).
 A helper of `rest.py` returns a field of the error object, or a default when the reply has no object or no such field.
 Every place that reads a field uses it.
 The option changes `rest.py` only.
+Its diff, [diff_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call](#diff_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call), shows the core of the change.
 
 Advantages: each call is safe on its own, also under a unit test that hands it a reply (priority 2).
 Every test of the error object keeps its result, so no reply changes its path (priorities 1, 3).
@@ -253,13 +260,17 @@ A call added later can read a field directly again (priority 2).
 **Convert any Python error that a REST call raises into a jdssc error.**
 A wrapper around every public method of the REST client turns an exception that is not a jdssc error into `JDSSException`.
 The option changes `rest.py` only, in one place.
+Its diff, [diff_plugin_jdssc_rest_python_errors_converted_at_call_boundary](#diff_plugin_jdssc_rest_python_errors_converted_at_call_boundary), shows the core of the change.
 
 Advantages: it is the smallest change, and it covers every shape, also those that no one has seen (priorities 2, 5).
 Disadvantages: a fault of jdssc itself, such as a wrong argument, would look like an error of the appliance (priority 4).
 A handler that goes on after a jdssc error would then go on after such a fault too (priority 1).
 The jdssc error would name the Python error and not the appliance's message (priority 2).
 
-The second group decides what the proxy does with an error that its hook raises.
+### Group 2: the error of the OS error hook
+[Group_2_the_error_of_the_OS_error_hook](#group-2-the-error-of-the-os-error-hook)
+
+Each option of this group decides what the proxy does with an error that its hook raises.
 
 #### aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends
 
@@ -268,6 +279,7 @@ The request loop keeps the OS error that the hook raises, and moves to the next 
 When no attempt succeeds, the loop raises that error in place of `JDSSCommunicationFailure`.
 The hook reads its error object through `_error_fields`, as `_send` does.
 The option changes the request loop and the hook.
+Its diff, [diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop](#diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop), shows the core of the change.
 
 Advantages: the request reaches the appliance as often as today, so an OS error that passes on a later attempt still passes (priority 1).
 The caller gets the appliance's message in place of a communication failure (priority 2).
@@ -280,6 +292,7 @@ The loop gets a few more lines than with a plain pass-through (priority 5).
 The loop raises a `JDSSException` again before its catch-all, so the OS error of the hook reaches the call.
 The hook reads the error object through the same completion as `_send`.
 The option changes the request loop and the hook.
+Its diff, [diff_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop](#diff_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop), shows the core of the change.
 
 Advantages: the appliance's message reaches the caller at once, and the request is sent once (priority 2).
 The change is a few lines in one file (priority 5).
@@ -291,6 +304,7 @@ In a run with a fake connection, a create whose second attempt succeeded failed 
 **Remove the hook, and let each call read an OS error like any other error.**
 The reply then reaches the call that sent the request.
 The option removes the hook from `rest_proxy.py`.
+Its diff, [diff_plugin_jdssc_rest_proxy_os_error_hook_removed](#diff_plugin_jdssc_rest_proxy_os_error_hook_removed), shows the core of the change.
 
 Advantages: an error reply takes one path less through the proxy (priority 5).
 Disadvantages: the resends end, so an OS error that a later attempt would have survived fails the operation (priority 1).
@@ -524,7 +538,7 @@ In `_send`, pass the error object of every reply with a code from 300 up through
 Leave a reply with a code below 300 as it is, so that the resend of a GET without data still sees `None`. [rest_proxy.py:206–227](../../jdssc/jdssc/jovian_common/rest_proxy.py#L206-L227)
 Give a reply with code 204 an `error` field of `None`, so that every reply has `code`, `error` and `data`. [rest_proxy.py:276–278](../../jdssc/jdssc/jovian_common/rest_proxy.py#L276-L278)
 The empty values match none of the patterns that the calls compare with, so such a reply goes to `_general_error`.
-The diff is under [Code segments](#code-segments).
+Its diff is [diff_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#diff_plugin_jdssc_rest_proxy_failed_reply_error_object_completed).
 
 Closes [bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error), with the item below.
 Closes [bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error) and [bug_plugin_jdssc_rest_error_object_without_class_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_class_raises_key_error).
@@ -539,7 +553,7 @@ Read the error object as empty when the reply has none. [rest.py:115–130](../.
 Put the HTTP code of the reply in the message.
 It replaces the `code` field of the error object, which no recorded error object has.
 Keep the rest of the message as it is, so that the appliance's message stays in it and the plugin's text matches still find it.
-The diff is under [Code segments](#code-segments).
+Its diff is [diff_plugin_jdssc_rest_general_error_names_http_code](#diff_plugin_jdssc_rest_general_error_names_http_code).
 
 Closes [bug_plugin_jdssc_rest_general_error_message_names_no_http_code](#bug_plugin_jdssc_rest_general_error_message_names_no_http_code).
 Meets [rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception](#rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception), together with the item above.
@@ -557,7 +571,7 @@ It keeps the error, moves to the next host and goes on, as the catch-all does to
 After the last round, raise the kept OS error, if there is one, in place of `JDSSCommunicationFailure`. [rest_proxy.py:234](../../jdssc/jdssc/jovian_common/rest_proxy.py#L234)
 In the hook, pass the error object through `_error_fields` before reading `class`, `errno` and `message`. [rest_proxy.py:294–322](../../jdssc/jdssc/jovian_common/rest_proxy.py#L294-L322)
 Log `errno` with `%s`, since it can now be `None`.
-The diff is under [Code segments](#code-segments).
+Its diff is [diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop_and_hook](#diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop_and_hook).
 
 Closes [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure).
 The resends stay, by [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept). [kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round](#kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round)
@@ -1006,8 +1020,437 @@ Not assigned: [question 2](#open-questions) decides what such a code means.
 ### Code segments
 [Code_segments](#code-segments)
 
-**The completion of the error object and the general error** ([impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code)).
-`_error_fields` gives a failed reply the three fields that the calls read, and `_general_error` builds its message from what is there.
+The first six segments show the core of each option, as a diff against the current code with ten lines of context.
+Each applies alone, and the 184 unit tests of jdssc pass with it.
+The last three are the diffs of the implementation items, the whole change of stages 1 and 2.
+
+#### diff_plugin_jdssc_rest_error_object_completed_in_proxy
+
+Diff of [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy), an option of [Group 1](#group-1-reading-an-incomplete-error-object).
+`_send` completes the error object of every reply from code 300 up.
+The change of `_general_error`, which the option also makes, is left out.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest_proxy.py
++++ b/jdssc/jdssc/jovian_common/rest_proxy.py
+@@ -55,20 +55,36 @@
+     """
+     value = config.get(key)
+     if value is None or value == '':
+         return default
+     return int(value)
+ 
+ 
+ LOG = logging.getLogger(__name__)
+ 
+ 
++def _error_fields(error):
++    """Return the error object of a failed reply with the fields jdssc reads.
++
++    A failed reply may carry no error object, or one without `class`,
++    `errno` or `message`. The REST calls read these fields directly, so
++    give `class` and `message` an empty string and `errno` None where
++    the reply has none.
++    """
++    fields = dict(error) if isinstance(error, dict) else {}
++    for key in ('class', 'message'):
++        if not isinstance(fields.get(key), str):
++            fields[key] = ''
++    fields.setdefault('errno', None)
++    return fields
++
++
+ class JovianDSSRESTProxy(object):
+     """Jovian REST API proxy"""
+ 
+     def __init__(self, config):
+         """:param config: list of config values."""
+ 
+         self.proto = 'http'
+         if config.get('driver_use_ssl', True):
+             self.proto = 'https'
+ 
+@@ -282,20 +298,23 @@
+                 LOG.error(("Authentication Error. Please make sure that "
+                            "user name and password are correct"))
+                 # TODO: provide proper error handling with dedicated exception
+                 exit(1)
+ 
+         data = json.loads(response_obj.text)
+ 
+         ret["error"] = data.get("error")
+         ret["data"] = data.get("data")
+ 
++        if ret['code'] >= 300:
++            ret["error"] = _error_fields(ret["error"])
++
+         return ret
+ 
+     @staticmethod
+     def _handle_500(resp, *args, **kwargs):
+         """Handle OS error on a storage side"""
+ 
+         error = None
+         if resp.status_code == 500:
+             try:
+                 data = json.loads(resp.text)
+```
+
+#### diff_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call
+
+Diff of [aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call](#aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call), an option of [Group 1](#group-1-reading-an-incomplete-error-object).
+The helper, and two of the about thirty places that read a field: `_general_error` and `create_snapshot`.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest.py
++++ b/jdssc/jdssc/jovian_common/rest.py
+@@ -105,28 +105,39 @@
+         self.dataset_exists_msg = (
+             re.compile(r"^cannot create '.*': dataset already exists$"))
+ 
+         self.no_space_left = (
+             re.compile(r"^New zvol size\(\d+\) exceeds available space on pool"
+                        r" .+\(\d+\).$"))
+ 
+         self.message_vip_allowed_portals_not_supported = (
+             re.compile((r"^Additional properties are not allowed \('vip_allowed_portals' was unexpected\)$")))
+ 
++    @staticmethod
++    def _error_field(resp, key, default=None):
++        """Return a field of the error object of a reply, or default.
++
++        A failed reply may carry no error object, or one without the field.
++        """
++        error = resp.get('error')
++        if not isinstance(error, dict):
++            return default
++        return error.get(key, default)
++
+     def _general_error(self, url, resp):
+         reason = "Request %s failure" % url
+         LOG.debug("error resp %s", resp)
+         if 'error' in resp:
+ 
+-            eclass = resp['error'].get('class', 'Unknown')
+-            code = resp['error'].get('code', 'Unknown')
+-            msg = resp['error'].get('message', 'Unknown')
++            eclass = self._error_field(resp, 'class', 'Unknown')
++            code = self._error_field(resp, 'code', 'Unknown')
++            msg = self._error_field(resp, 'message', 'Unknown')
+ 
+             reason = _("Request to %(url)s failed with code: %(code)s "
+                        "of type: %(eclass)s reason: %(message)s")
+             reason = (reason % {'url': url,
+                                 'code': code,
+                                 'eclass': eclass,
+                                 'message': msg})
+         raise jexc.JDSSException(reason=reason)
+ 
+     def get_active_host(self):
+@@ -1056,24 +1067,24 @@
+                  {'snap': jcom.idname(snapshot_name),
+                   'vol': jcom.idname(volume_name)})
+ 
+         resp = self.rproxy.pool_request('POST', req, json_data=jbody)
+ 
+         if not resp["error"] and resp["code"] in (200, 201, 204):
+             return
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if resp["error"]["errno"] == 5:
++                if self._error_field(resp, 'errno') == 5:
+                     raise jexc.JDSSSnapshotExistsException(
+                         snapshot_name, volume_name)
+-                if resp["error"]["errno"] == 1:
++                if self._error_field(resp, 'errno') == 1:
+                     raise jexc.JDSSVolumeNotFoundException(
+                         volume=volume_name)
+ 
+         self._general_error(req, resp)
+ 
+     def create_volume_from_snapshot(self, volume_name, snapshot_name,
+                                     original_vol_name, **options):
+         """create_volume_from_snapshot.
+ 
+         POST /volumes/<string:volumename>/clone
+```
+
+#### diff_plugin_jdssc_rest_python_errors_converted_at_call_boundary
+
+Diff of [aopt_plugin_jdssc_rest_python_errors_converted_at_call_boundary](#aopt_plugin_jdssc_rest_python_errors_converted_at_call_boundary), an option of [Group 1](#group-1-reading-an-incomplete-error-object).
+A class decorator wraps every public method of `JovianRESTAPI`.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest.py
++++ b/jdssc/jdssc/jovian_common/rest.py
+@@ -8,20 +8,21 @@
+ #         http://www.apache.org/licenses/LICENSE-2.0
+ #
+ #    Unless required by applicable law or agreed to in writing, software
+ #    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ #    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ #    License for the specific language governing permissions and limitations
+ #    under the License.
+ 
+ 
+ """REST cmd interoperation class for Open-E JovianDSS driver."""
++import functools
+ import re
+ import time
+ import random
+ 
+ import logging
+ 
+ from jdssc.jovian_common import exception as jexc
+ from jdssc.jovian_common import rest_proxy
+ from jdssc.jovian_common.stub import _
+ 
+@@ -34,20 +35,45 @@
+ # the password length was also confirmed live - HTTP 400 ValidationError
+ # "Password is allowed to contain from 12 to 255 characters").
+ # re.ASCII pins \w to ASCII - the appliance rule is ASCII.
+ chapUserNamePattern = re.compile(r'^\w([a-zA-Z0-9-_]*\w)?$', re.ASCII)
+ chapPasswordPattern = re.compile(r'^[a-zA-Z0-9-_!@%()+?.:;]+$', re.ASCII)
+ 
+ CHAP_PASSWORD_MIN_LEN = 12
+ CHAP_PASSWORD_MAX_LEN = 255
+ 
+ 
++def _jdss_errors_only(cls):
++    """Make every public method of cls raise jdssc errors only.
++
++    A method that raises any other exception raises JDSSException in its
++    place, with the method's name and the original error.
++    """
++    def wrap(method):
++        @functools.wraps(method)
++        def wrapper(*args, **kwargs):
++            try:
++                return method(*args, **kwargs)
++            except jexc.JDSSException:
++                raise
++            except Exception as err:
++                raise jexc.JDSSException(
++                    reason="%s failed: %r" % (method.__name__, err)) from err
++        return wrapper
++
++    for name, member in list(vars(cls).items()):
++        if not name.startswith('_') and callable(member):
++            setattr(cls, name, wrap(member))
++    return cls
++
++
++@_jdss_errors_only
+ class JovianRESTAPI(object):
+     """Jovian REST API"""
+ 
+     def __init__(self, config):
+ 
+         self.pool = config.get('jovian_pool', 'Pool-0')
+         self.configuration = config
+         self.rproxy = rest_proxy.JovianDSSRESTProxy(config)
+ 
+         self.resource_dne_msg = (
+```
+
+#### diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop
+
+Diff of [aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends), an option of [Group 2](#group-2-the-error-of-the-os-error-hook).
+The loop keeps the OS error and raises it after the last round.
+The hook's change, which reads the error object through `_error_fields` of Group 1, is left out.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest_proxy.py
++++ b/jdssc/jdssc/jovian_common/rest_proxy.py
+@@ -149,20 +149,21 @@
+         self.active_host = (self.active_host + 1) % len(self.hosts)
+ 
+     def request(self, request_method, req, json_data=None, apiv=4):
+         """Send request to the specific url.
+ 
+         :param request_method: GET, POST, DELETE
+         :param req: where to send
+         :param json_data: data
+         """
+         out = None
++        os_error = None
+         for i in range(self.request_send_cycle_attempts):
+ 
+             for i in range(len(self.hosts)):
+                 try:
+                     addr = "%(base)s%(req)s" % {
+                         'base': self._get_base_url(apiv),
+                         'req': req}
+                     # LOG.debug("Sending %(t)s to %(addr)s data %(data)s",
+                     #          {'t': request_method,
+                     #           'addr': addr,
+@@ -187,20 +188,26 @@
+                 except requests.exceptions.ConnectionError as conerr:
+                     LOG.debug("Connection error %(cerr)s", {'cerr': conerr})
+                     self._next_host()
+                     continue
+ 
+                 except json.JSONDecodeError as decodeerr:
+                     LOG.debug("Decode error %(derr)s", {'derr': decodeerr})
+                     self._next_host()
+                     continue
+ 
++                except jexc.JDSSOSException as oserr:
++                    LOG.debug("OS error %(oserr)s", {'oserr': oserr.message})
++                    os_error = oserr
++                    self._next_host()
++                    continue
++
+                 except Exception as gerr:
+                     LOG.debug("Request sending Error %(gerr)s",
+                               {'gerr': str(gerr)})
+                     self._next_host()
+                     continue
+ 
+                 # LOG.debug("Geting %(data)s from %(t)s to %(addr)s",
+                 #          {'data': out, 't': request_method, 'addr': addr})
+ 
+                 # JovianDSS under heavy load can answer a GET with a
+@@ -224,20 +231,22 @@
+                             LOG.debug("GET %(addr)s returned no data, "
+                                       "retrying", {'addr': addr})
+                             self._next_host()
+                             continue
+ 
+                 return out
+ 
+             # Sleep between retry rounds; 0 retries without sleeping.
+             if self.request_send_cycle_delay:
+                 time.sleep(self.request_send_cycle_delay)
++        if os_error is not None:
++            raise os_error
+         raise jexc.JDSSCommunicationFailure(self.hosts, req)
+ 
+     def pool_request(self, request_method, req, json_data=None, apiv=4):
+         """Send request to the specific url.
+ 
+         :param request_method: GET, POST, DELETE
+         :param url: where to send
+         :param json_data: data
+         """
+         req = "/pools/{pool}{req}".format(pool=self.pool, req=req)
+```
+
+#### diff_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop
+
+Diff of [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop](#aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop), an option of [Group 2](#group-2-the-error-of-the-os-error-hook).
+A jdssc error leaves the loop before its catch-all.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest_proxy.py
++++ b/jdssc/jdssc/jovian_common/rest_proxy.py
+@@ -187,20 +187,23 @@
+                 except requests.exceptions.ConnectionError as conerr:
+                     LOG.debug("Connection error %(cerr)s", {'cerr': conerr})
+                     self._next_host()
+                     continue
+ 
+                 except json.JSONDecodeError as decodeerr:
+                     LOG.debug("Decode error %(derr)s", {'derr': decodeerr})
+                     self._next_host()
+                     continue
+ 
++                except jexc.JDSSException:
++                    raise
++
+                 except Exception as gerr:
+                     LOG.debug("Request sending Error %(gerr)s",
+                               {'gerr': str(gerr)})
+                     self._next_host()
+                     continue
+ 
+                 # LOG.debug("Geting %(data)s from %(t)s to %(addr)s",
+                 #          {'data': out, 't': request_method, 'addr': addr})
+ 
+                 # JovianDSS under heavy load can answer a GET with a
+```
+
+#### diff_plugin_jdssc_rest_proxy_os_error_hook_removed
+
+Diff of [aopt_plugin_jdssc_rest_proxy_os_error_hook_removed](#aopt_plugin_jdssc_rest_proxy_os_error_hook_removed), an option of [Group 2](#group-2-the-error-of-the-os-error-hook).
+The session no longer registers the hook, and the hook itself goes.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest_proxy.py
++++ b/jdssc/jdssc/jovian_common/rest_proxy.py
+@@ -116,21 +116,20 @@
+         self.session = self._get_session()
+ 
+     def _get_session(self):
+         """Create and init new session object"""
+ 
+         session = requests.Session()
+         session.auth = (self.user, self.password)
+         session.headers.update({'Connection': 'keep-alive',
+                                 'Content-Type': 'application/json',
+                                 'Authorization': 'Basic'})
+-        session.hooks['response'] = [JovianDSSRESTProxy._handle_500]
+         session.verify = self.verify
+         if self.verify and self.cert:
+             session.verify = self.cert
+         return session
+ 
+     def _get_base_url(self, apiv):
+         """Get url prefix with active host"""
+ 
+         api = 'v4'
+         if str(apiv) == '3':
+@@ -284,43 +283,13 @@
+                 # TODO: provide proper error handling with dedicated exception
+                 exit(1)
+ 
+         data = json.loads(response_obj.text)
+ 
+         ret["error"] = data.get("error")
+         ret["data"] = data.get("data")
+ 
+         return ret
+ 
+-    @staticmethod
+-    def _handle_500(resp, *args, **kwargs):
+-        """Handle OS error on a storage side"""
+-
+-        error = None
+-        if resp.status_code == 500:
+-            try:
+-                data = json.loads(resp.text)
+-                error = data.get("error")
+-            except json.JSONDecodeError as decodeerr:
+-                LOG.error("JSON Decode error: %(derr)s",
+-                          {'derr': str(decodeerr)})
+-                return
+-        else:
+-            return
+-
+-        if error:
+-            if "class" in error:
+-                if error["class"] == "opene.tools.scstadmin.ScstAdminError":
+-                    LOG.debug("ScstAdminError %(code)d %(msg)s",
+-                              {'code': error["errno"],
+-                               'msg': error["message"]})
+-                    raise jexc.JDSSOSException(_(error["message"]))
+-
+-                if error["class"] == "exceptions.OSError":
+-                    LOG.debug("OSError %(code)d %(msg)s",
+-                              {'code': error["errno"],
+-                               'msg': error["message"]})
+-                    raise jexc.JDSSOSException(_(error["message"]))
+-
+     def get_active_host(self):
+         """Return address of currently used host."""
+         return self.hosts[self.active_host]
+```
+
+#### diff_plugin_jdssc_rest_proxy_failed_reply_error_object_completed
+
+Diff of [impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1.
+`_error_fields` gives a failed reply the three fields that the calls read.
 The diff applies to the current code.
 
 ```diff
@@ -1054,6 +1497,15 @@ The diff applies to the current code.
          return ret
  
      @staticmethod
+```
+
+#### diff_plugin_jdssc_rest_general_error_names_http_code
+
+Diff of [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1.
+`_general_error` builds its message from what the reply holds, and names the HTTP code.
+The diff applies to the current code.
+
+```diff
 --- a/jdssc/jdssc/jovian_common/rest.py
 +++ b/jdssc/jdssc/jovian_common/rest.py
 @@ -113,20 +113,15 @@
@@ -1086,7 +1538,9 @@ The diff applies to the current code.
      def get_active_host(self):
 ```
 
-**The request loop and the hook** ([impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends)).
+#### diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop_and_hook
+
+Diff of [impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends), stage 2.
 The loop keeps an OS error and raises it after the last round, and the hook reads a completed error object.
 The diff applies after stage 1.
 
@@ -1218,7 +1672,7 @@ The first two need recordings of the appliance under faults that no test has bro
 ### Known issues out of scope
 [Known_issues_out_of_scope](#known-issues-out-of-scope)
 
-Each known issue is a fault that this document found and decided not to address.
+Each known issue is a fault that this document found and proposes not to address.
 Each entry says why, and who takes it.
 
 #### kisoofs_plugin_jdssc_list_volumes_turns_jdss_error_into_python_exception

@@ -526,8 +526,8 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 - name: rule_adr_names_kind_comes_first
   rule: |
     The kind comes first and says what is named: a finding, a known issue
-    out of scope, a gap, a rule, an architectural option or an
-    implementation item.
+    out of scope, a gap, a rule, an architectural option, an implementation
+    item or a code segment.
   mapping:
     bug:
       names: behaviour of the code that is wrong
@@ -562,6 +562,11 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
         an implementation item: a change the record delivers, which
         implements the decision
       heading: What changes, under its stage or its commit
+    diff:
+      names: |
+        a code segment: the diff of an architectural option or of an
+        implementation item
+      heading: Appendix, Code segments
     td:
       names: |
         a tactical decision: an answered question, with its answer
@@ -579,7 +584,8 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
     and its field table why that matters and what the attempts to close
     it showed. A rule says what must hold. An architectural option says
     how the problem could be solved. An implementation item says what is
-    done, whatever its form: a repair, a new file, a tool, a setting.
+    done, whatever its form: a repair, a new file, a tool, a setting. A
+    code segment shows the code of an option or of an item, as a diff.
 
 - name: rule_adr_names_area_second_and_character_set
   rule: |
@@ -631,8 +637,9 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
     in the Appendix for findings and known issues out of scope, each with
     its aspects under `#####` headings, and for gaps and rules, each with a
     field table; in Options considered for architectural options and in
-    What changes for implementation items, both prose. A tactical decision
-    has its heading in Tactical decisions: the question number, then the
+    What changes for implementation items, both prose; in the Appendix,
+    under Code segments, for code segments, each with its diff. A tactical
+    decision has its heading in Tactical decisions: the question number, then the
     name in code font, `` #### 3 `td_<area>_<slug>` ``. Its anchor is the
     two joined, `#3-td_<area>_<slug>`.
   desc: |
@@ -771,9 +778,9 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 
 A record refers by name to the things it describes: findings, known issues
 out of scope, evidence gaps, compliance rules, architectural options,
-implementation items, tactical decisions and tables. This section describes
-each kind of name in one place. Each kind links the rules that govern it, and
-those rules stay where they are.
+implementation items, code segments, tactical decisions and tables. This
+section describes each kind of name in one place. Each kind links the rules
+that govern it, and those rules stay where they are.
 
 Every name but a table's tag has the form `<kind>_<area>_<slug>`. The kind
 says what is named. The area says which system it belongs to. The slug catches
@@ -804,6 +811,7 @@ for every kind:
 | `rule` | a compliance rule the code is checked against | Appendix, What "compliant" means |
 | `aopt` | an architectural option: a way the problem could be solved | Options considered |
 | `impl` | an implementation item: a change the record delivers, which implements the decision | What changes, under its stage or its commit |
+| `diff` | a code segment: the diff of an architectural option or of an implementation item | Appendix, Code segments |
 | `td` | a tactical decision: an answered question, with its answer | Tactical concerns, Tactical decisions, after its number |
 | `tbl` | a numbered table | the table's caption |
 
@@ -1092,8 +1100,11 @@ between.
 
 Each option has a `####` heading in Options considered. Where the problem has
 parts that are decided apart, the options come in groups, one group per part.
-The options of a group exclude one another, and the text makes clear in which
-aspects. The Decision names the option adopted in each group.
+Each group has a `###` heading, `Group n: <part>`, with its self-anchor line
+and its entry in the Table of Contents, and opens with a sentence on the part
+it decides. A problem of one part has no group headings. The options of a
+group exclude one another, and the text makes clear in which aspects. The
+Decision names the option adopted in each group.
 
 An option is prose. It shows its context and its strategy for the Problem
 statement. It says which modules and systems it changes, and which it leaves
@@ -1151,7 +1162,7 @@ Then it says why, how, and what must hold once it is done.
 What must hold is what makes the item checkable: an item without it cannot be checked.
 The mechanism is described in the item and nowhere else.
 It isser should include code, diff, alorithm in mermaid format or reference one in Appendix under Code segments.
-In appendix under a bold line that links back to the item, and the item links to it.
+Its diff, where it has one, has a `diff_` heading in the Appendix, with a line under it that links back to the item; the item links the diff by its name ([`diff_`](#diff_)).
 The unit tests that show the item works are the implementer's, not the record's.
 
 An item names the findings it closes and the rules it meets. Each of those
@@ -1185,11 +1196,81 @@ Closes
 [bug_plugin_api_reports_15_on_api_v17_host](#bug_plugin_api_reports_15_on_api_v17_host).
 Meets
 [rule_pve_api_version_reported_is_host_version_within_supported_range](#rule_pve_api_version_reported_is_host_version_within_supported_range).
-The diff is under [Code segments](#code-segments). What must hold: both
+Its diff is
+[diff_plugin_api_version_17_reported](#diff_plugin_api_version_17_reported).
+What must hold: both
 plugins answer 17 on pve-storage 9.1.17 and later, and 16 on 9.1.12 to 9.1.16.
 Below that they answer the pve-storage version. On a later version they answer
 17, as long as pve-storage still accepts it.
 ```
+
+### `diff_`
+
+A code segment names a piece of code that the record shows: the diff of an
+architectural option, or of an implementation item. Its name is the name of
+what it shows, with `diff` for the kind. The diff of
+`aopt_plugin_jdssc_rest_error_object_completed_in_proxy` is
+`diff_plugin_jdssc_rest_error_object_completed_in_proxy`, and the diff of an
+`impl_` name is formed the same way. Where one entry has more than one diff,
+or an option and an item share a slug, each name adds context words at the
+end, such as `_loop` and `_loop_and_hook`.
+
+Each code segment has a `####` heading in the Appendix, under Code segments.
+The line under it links back, as `Diff of [aopt_…](#aopt_…)` or
+`Diff of [impl_…](#impl_…)`, and says in a sentence or two what the code does
+and on what code the diff applies. One fenced code block follows. The option or the
+item links its diff by name.
+
+The diff of an option shows the core of the change, with ten lines of context
+above and below, so that a reader can compare the options. It applies alone
+to the current code. The diff of an implementation item holds the item's
+whole change.
+
+Like the names of `aopt_`, `td_` and `tbl_`, a `diff_` name belongs to its
+record, and the registry does not hold it.
+
+The rules behind this are under [Names, not IDs](#names-not-ids) and
+[Appendix](#appendix).
+
+#### Example
+
+The core of an option, as a diff with ten lines of context.
+
+````markdown
+#### diff_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop
+
+Diff of [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop](#aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop), an option of [Group 2](#group-2-the-error-of-the-os-error-hook).
+A jdssc error leaves the loop before its catch-all.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest_proxy.py
++++ b/jdssc/jdssc/jovian_common/rest_proxy.py
+@@ -187,20 +187,23 @@
+                 except requests.exceptions.ConnectionError as conerr:
+                     LOG.debug("Connection error %(cerr)s", {'cerr': conerr})
+                     self._next_host()
+                     continue
+ 
+                 except json.JSONDecodeError as decodeerr:
+                     LOG.debug("Decode error %(derr)s", {'derr': decodeerr})
+                     self._next_host()
+                     continue
+ 
++                except jexc.JDSSException:
++                    raise
++
+                 except Exception as gerr:
+                     LOG.debug("Request sending Error %(gerr)s",
+                               {'gerr': str(gerr)})
+                     self._next_host()
+                     continue
+ 
+                 # LOG.debug("Geting %(data)s from %(t)s to %(addr)s",
+                 #          {'data': out, 't': request_method, 'addr': addr})
+ 
+                 # JovianDSS under heavy load can answer a GET with a
+```
+````
 
 ### `td_`
 
@@ -1567,6 +1648,7 @@ with a clear understanding of the matter the record addresses.
 
 The Options considered section lists the approaches that could address the Problem statement, at the architectural and strategic level.
 Where the problem has parts that are decided apart, the options come in groups, one group per part, and the Decision names the option adopted in each group.
+Each group has a `###` heading, `Group n: <part>`, so that a reader sees where one group ends and the next begins.
 The options of a group are mutually exclusive.
 Where they are not, that is most likely a question of scope.
 It should be clear in which aspects they exclude one another.
@@ -1878,7 +1960,7 @@ It indexes the decisions and does not restate their arguments.
   | Part | Holds | Form |
   |---|---|---|
   | Bugs | the findings of kind `bug` | one `bug_` heading per finding, its aspects under `#####` headings, after an opening sentence or two |
-  | Code segments | the implementation of the important parts of the code, such as a critical algorithm; for a REST client, the paging: how the pages are loaded and how several pages are merged | one fenced code block per segment, each under a bold line that says what it implements and links to its implementation item, with a sentence or two on what it does |
+  | Code segments | the implementation of the important parts of the code, such as a critical algorithm; for a REST client, the paging: how the pages are loaded and how several pages are merged | one `diff_` heading per segment, named after the option or the implementation item it shows ([`diff_`](#diff_)). Under it, a line that links back to that option or item and says what the segment does, then one fenced code block |
   | Compliance matrix | where the code stands on each rule | a numbered table with one row per checked unit, such as a call, and a second with one row per rule |
   | Crashes | the findings of kind `crash` | as Bugs, with `crash_` headings |
   | Data loss | the findings of kind `dataloss` | as Bugs, with `dataloss_` headings |
@@ -2026,6 +2108,8 @@ It indexes the decisions and does not restate their arguments.
   - [Key_observations](#key-observations)
 - [Priorities](#priorities)
 - [Options_considered](#options-considered)
+  - [Group_1_<part>](#group-1-<part>)
+  - [Group_2_<part>](#group-2-<part>)
 - [Decision](#decision)
 - [Tactical_concerns](#tactical-concerns)
   - [Open_questions](#open-questions)
@@ -2108,10 +2192,17 @@ The project values that weigh on this document, in the order they weigh here:
 <the parts of the Problem statement decided here, one group each; what was
 decided as questions instead>
 
+### Group 1: <part>
+[Group_1_<part>](#group-1-<part>)
+
+<the part that this group decides; a problem of one part has no group
+headings, and its options stand here>
+
 #### aopt_<area>_<slug>
 
 **<Title>.** <what distinguishes it, in a few sentences; how far it
-reaches: what it changes and what it leaves alone>
+reaches: what it changes and what it leaves alone; a link to its diff, where
+it has one>
 
 Advantages: ... (priorities n, m)
 Disadvantages: ... (priority k)
@@ -2119,12 +2210,17 @@ Disadvantages: ... (priority k)
 #### aopt_<area>_<slug>
 
 **<Title>.** <what distinguishes it, in a few sentences; how far it
-reaches: what it changes and what it leaves alone>
+reaches: what it changes and what it leaves alone; a link to its diff, where
+it has one>
 
 Advantages: ... (priority k)
 Disadvantages: ... (priorities n, m)
 
-<for a group where only one option was considered, its one option:>
+### Group 2: <part>
+[Group_2_<part>](#group-2-<part>)
+
+<the part that this group decides; for a group where only one option was
+considered, its one option:>
 
 #### aopt_<area>_<slug>
 
@@ -2203,7 +2299,7 @@ why it comes first>
 #### impl_<area>_<slug>
 
 **<Title>.** <the change, in the imperative mood; why; how; what must hold
-once it is done; a link to its code segment, where it has one>
+once it is done; a link to its diff, where it has one>
 
 ## Consequences
 [Consequences](#consequences)
@@ -2300,9 +2396,11 @@ method and the document that records it>
 ### Code segments
 [Code_segments](#code-segments)
 
-**<what the segment implements>**
-([impl_<area>_<slug>](#impl_<area>_<slug>)). <what it does, in a sentence
-or two>
+#### diff_<area>_<slug>
+
+Diff of [aopt_<area>_<slug>](#aopt_<area>_<slug>) or of
+[impl_<area>_<slug>](#impl_<area>_<slug>). <what it does, in a sentence or
+two; on what code it applies>
 
 ```<language>
 <the code of the critical algorithm>
