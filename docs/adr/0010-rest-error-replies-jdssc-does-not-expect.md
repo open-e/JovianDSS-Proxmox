@@ -23,7 +23,7 @@
   - [Tactical_decisions](#tactical-decisions)
 - [What_changes](#what-changes)
   - [Stage_1_error_replies_read_as_jdssc_errors](#stage-1-error-replies-read-as-jdssc-errors)
-  - [Stage_2_OS_error_raised_after_the_resends](#stage-2-os-error-raised-after-the-resends)
+  - [Stage_2_errors_raised_after_the_resends](#stage-2-errors-raised-after-the-resends)
   - [Stage_3_changelog](#stage-3-changelog)
 - [Consequences](#consequences)
 - [Risks](#risks)
@@ -60,7 +60,7 @@
 ## Metadata
 [Metadata](#metadata)
 
-Date: decision pending; written down 2026-12-17
+Date: decision taken 2026-12-21; written down 2026-12-17
 
 Driver: Andrei Perepiolkin
 
@@ -81,8 +81,9 @@ Proposed
 jdssc reads a failed REST reply as if its error object always held the fields `class`, `errno` and `message`.
 A reply without the object, or without one of these fields, raises a Python error in place of a jdssc error.
 That error passes every handler of the driver, the commands and the plugin, and jdssc ends with a traceback and status 1.
-The proxy mishandles one more kind of error reply.
+The proxy mishandles two more kinds of reply.
 It recognises an OS error of the appliance, but sends the request again and in the end reports a communication failure.
+A reply whose body is not JSON ends the same way, and what it said is lost.
 jdssc has to turn every error reply into a jdssc error that carries what the appliance said, so that its handlers apply.
 
 ## Context
@@ -94,7 +95,8 @@ jdssc has to turn every error reply into a jdssc error that carries what the app
 **Each REST call of `rest.py` sends its request through the proxy and reads the reply that the proxy returns.**
 The proxy returns the HTTP code, the `error` object of the body and its `data`. [rest_proxy.py:265–292](../../jdssc/jdssc/jovian_common/rest_proxy.py#L265-L292)
 The error object is `None` when the body has none, and a reply with code 204 has no error field at all.
-A body that is not JSON is sent again, and ends as a communication failure once every host and round is spent. [rest_proxy.py:192–195](../../jdssc/jdssc/jovian_common/rest_proxy.py#L192-L195), [rest_proxy.py:234](../../jdssc/jdssc/jovian_common/rest_proxy.py#L234)
+A body that is not JSON is sent up to five times to a host. [rest_proxy.py:252–263](../../jdssc/jdssc/jovian_common/rest_proxy.py#L252-L263)
+Once every host and round is spent, it ends as a communication failure. [rest_proxy.py:192–195](../../jdssc/jdssc/jovian_common/rest_proxy.py#L192-L195), [rest_proxy.py:234](../../jdssc/jdssc/jovian_common/rest_proxy.py#L234)
 A call compares the error object with the replies it recognises, such as a missing resource or a busy dataset.
 Each recognised reply raises its own jdssc error, a subclass of `JDSSException`.
 Any other reply goes to `_general_error`, which raises a plain `JDSSException` with the request and the appliance's message. [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130)
@@ -111,8 +113,10 @@ The plugin then fails the operation with that output. [Common.pm:1507–1520](..
 flowchart TD
     C["REST call in rest.py"] --> L["Request loop of the proxy"]
     L --> S["Send: the response hook runs on a 500 reply"]
-    S -->|"hook raises JDSSOSException"| X["Catch-all of the loop: next host, send again"]
+    S -->|"hook raises JDSSOSException"| X["The loop: next host, send again"]
+    S -->|"the body is not JSON"| X
     X --> L
+    L -->|"every host and round spent"| CF["JDSSCommunicationFailure"]
     S --> R["_send returns code, error and data"]
     R --> F["The call reads fields of the error object"]
     F -->|"every field it reads is there"| J["jdssc error"]
@@ -127,9 +131,10 @@ flowchart TD
 **A call raises a Python error when the reply lacks a field that the call reads.**
 `_general_error` reads the error object without checking that the reply has one. [rest.py:118–122](../../jdssc/jdssc/jovian_common/rest.py#L118-L122)
 So every call that reaches it raises `AttributeError` for a failed reply without an error object.
-About twenty more lines test `'message' in resp['error']` or a similar condition, and raise `TypeError` for the same reply.
+Forty more lines test `'message' in resp['error']` or a similar condition, and raise `TypeError` for the same reply.
 Five calls read `errno` and three read `class` without checking that the field exists.
 Eight calls send a success code that they do not expect down the error path, where it raises a Python error too.
+A reply with code 204 has no `error` field, and 44 calls raise a Python error for it, seven of them calls that accept 204.
 Table 1 lists the shapes, and [Measurements](#measurements) counts the calls for each.
 The findings are under [Bugs](#bugs).
 
@@ -137,10 +142,11 @@ The findings are under [Bugs](#bugs).
 
 | Reply | Calls that raise a Python error | Recorded |
 |---|---|---|
-| A failure code without an error object | 56 of the 59 calls, with `AttributeError` or `TypeError`. [bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error) | No. [gap_jdss_rest_failed_reply_without_error_object](#gap_jdss_rest_failed_reply_without_error_object) |
-| Code 500, an error object without `errno` | `modify_property_lun`, `create_snapshot`, `create_volume_from_snapshot`, `delete_snapshot` and `get_snapshot_rollback`, with `KeyError`. [bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error) | Yes, on these requests only for input that jdssc does not send |
+| A failure code without an error object | 57 of the 60 calls, with `AttributeError` or `TypeError`. [bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error) | No. [gap_jdss_rest_failed_reply_without_error_object](#gap_jdss_rest_failed_reply_without_error_object) |
+| Code 500, an error object without `errno` | `modify_property_lun`, `create_snapshot`, `create_volume_from_snapshot`, `delete_snapshot` and `get_snapshot_rollback`, with `KeyError`, and `make_readonly_lun` through `modify_property_lun`. [bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error) | Yes, on these requests only for input that jdssc does not send |
 | A code other than 404, an error object without `class` | `delete_target`, `delete_nas_volume` and `get_share`, with `KeyError`. [bug_plugin_jdssc_rest_error_object_without_class_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_class_raises_key_error) | Yes, on JovianDSS 2 |
 | A success code other than the one the call expects | Eight calls, with `AttributeError` or `TypeError`. [bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error](#bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error) | No |
+| Code 204, which has no `error` field | 44 calls, with `KeyError` or `TypeError`, seven of which accept 204. [bug_plugin_jdssc_rest_no_content_reply_without_error_field_raises_python_error](#bug_plugin_jdssc_rest_no_content_reply_without_error_field_raises_python_error) | No. The recordings show 204 only for deletes, which every call reads |
 
 **A success reply without the data that a call expects raises a Python error as well.**
 Seven calls read a key of `data` without checking it. [kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error](#kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error)
@@ -168,6 +174,7 @@ No recording shows either class. [gap_jdss_rest_os_error_reply_classes](#gap_jds
 **Every failed reply in the recordings that has a JSON body carries an error object, but many lack `errno` or `class`.**
 The recordings cover JovianDSS 1, which takes Basic login, and JovianDSS 2, which takes a token. [Recordings README](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/README.md?plain=1#L8-L9)
 The failed replies without an error object have a body that is not JSON, recorded for names with an encoded slash.
+jdssc ends such a reply as a communication failure. [bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure)
 A snapshot delete under the path of a dataset answered code 500 with class `opene.storage.zfs.zfs.ZfsOeError` and no `errno`. [Snapshot delete recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/snapshots/+snapshotname+/DELETE-doc#L163-L188)
 Replies of class `builtins.UnicodeDecodeError` to the same request had no `errno` either. [Error fields of the snapshot delete](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/snapshots/+snapshotname+/DELETE-doc#L48-L58)
 On JovianDSS 2, every 401 reply is JSON with only `message` and `url`. [Differences between the releases](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/hurl/project-status.md?plain=1#L447)
@@ -190,13 +197,15 @@ The JWT authentication design keeps Basic login for JovianDSS 1 and brings token
 2. **Incomplete error objects are recorded, and the calls read complete ones correctly.**
    The incomplete ones come from inputs that jdssc does not send, or from JovianDSS 2.
 3. **One place sees every reply before a call reads it.**
-   The proxy's `_send` builds the reply that all 59 calls read.
+   The proxy's `_send` builds the reply that all 60 calls read.
 4. **The OS error hook has never delivered its error.**
    The resend comes from the catch-all of the loop, not from a choice.
 5. **A success code that a call does not expect is not an error reply.**
    What such a code means for the operation is a choice that [question 2](#open-questions) asks for.
 6. **Resending an OS error reply is behaviour that works today.**
    An operation whose OS error passes on a later attempt succeeds, and its caller never sees the error.
+7. **A reply that is not JSON never reaches a caller either.**
+   The loop drops it, and reports that no host responded.
 
 ## Priorities
 [Priorities](#priorities)
@@ -219,6 +228,7 @@ The user put priority 1 first in [decision 4](#4-td_plugin_jdssc_rest_error_hand
 
 The problem has two parts that are decided apart, and each has a group of options below.
 A success code that a call does not expect is left to [question 2](#open-questions).
+A 204 reply, which has no error field, is left to question 10.
 A success reply without its data is left to [later work](#future-work-success-replies-without-the-expected-data).
 
 ### Group 1: reading an incomplete error object
@@ -230,15 +240,17 @@ Each option of this group decides where an incomplete error object becomes reada
 
 **Complete the error object in the proxy, before any call reads it.**
 For a failed reply, `_send` gives the error object every field that the calls read, with an empty value where the reply has none.
+It gives a reply with code 204 an `error` field of `None` as well.
 `_general_error` accepts a reply without an error object.
 The 59 calls keep their code.
 The option changes `rest_proxy.py` and one function of `rest.py`.
 Its diff, [diff_plugin_jdssc_rest_error_object_completed_in_proxy](#diff_plugin_jdssc_rest_error_object_completed_in_proxy), shows the core of the change.
 
 Advantages: one place covers every call of today and every call added later (priorities 2, 5).
+The field of a 204 reply ends the Python errors of 44 calls on such a reply (priority 2).
 A complete error object passes unchanged, so every recognised reply keeps its error (priorities 1, 3).
 Disadvantages: a completed empty error object passes the test `if resp["error"]:`, which `{}` fails.
-So `extend_lun` and `extend_nas_volume` would raise `JDSSRESTException` for `{}`, in place of a general error (priority 1). [Risk 5](#risks)
+So `extend_lun` and `extend_nas_volume` would raise `JDSSRESTException` for `{}`, in place of a general error (priority 1). [Measurements](#measurements)
 The calls still read the fields without checking, and rely on the proxy for them.
 A unit test that hands a call a reply directly does not get the completed object.
 A call that reads a fourth field would raise a Python error again (priority 2).
@@ -246,15 +258,16 @@ A call that reads a fourth field would raise a Python error again (priority 2).
 #### aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call
 
 **Read each field with a default at every place where a call reads it.**
-A helper of `rest.py` returns a field of the error object, or a default when the reply has no object or no such field.
+A helper of `rest.py` returns a field of the error object, or a default where the reply lacks the field or holds null.
 Every place that reads a field uses it.
 The option changes `rest.py` only.
 Its diff, [diff_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call](#diff_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call), shows the core of the change.
 
 Advantages: each call is safe on its own, also under a unit test that hands it a reply (priority 2).
-Every test of the error object keeps its result, so no reply changes its path (priorities 1, 3).
-Disadvantages: the change touches about thirty places in some twenty calls, and each edit can bring a new bug (priorities 1, 5).
+A reply that a call reads today without a Python error takes the same path, so every recognised reply keeps its error (priorities 1, 3).
+Disadvantages: the change touches 108 lines in 33 calls, and `_general_error`, and each edit can bring a new bug (priorities 1, 5).
 A call added later can read a field directly again (priority 2).
+A reply with code 204 still has no error field, which 44 calls read without checking (priority 2).
 
 #### aopt_plugin_jdssc_rest_python_errors_converted_at_call_boundary
 
@@ -278,12 +291,14 @@ Each option of this group decides what the proxy does with an error that its hoo
 **Keep the resends of an OS error reply, and raise the OS error once every round is spent.**
 The request loop keeps the OS error that the hook raises, and moves to the next host as it does today.
 When no attempt succeeds, the loop raises that error in place of `JDSSCommunicationFailure`.
-The hook reads its error object through `_error_fields`, as `_send` does.
-The option changes the request loop and the hook.
+The loop keeps the error of a reply that is not JSON the same way ([decision 9](#9-td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error)).
+It raises that error, with the start of the body, where no OS error came.
+The hook reads the fields of its error object with defaults.
+The option changes the request loop and the hook, and adds an exception class.
 Its diff, [diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop](#diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop), shows the core of the change.
 
 Advantages: the request reaches the appliance as often as today, so an OS error that passes on a later attempt still passes (priority 1).
-The caller gets the appliance's message in place of a communication failure (priority 2).
+The caller gets the appliance's message, or the start of a body that is not JSON, in place of a communication failure (priority 2).
 Disadvantages: a create still reaches the appliance once per host in each round, and the caller waits at least 51 seconds for the error.
 The loop gets a few more lines than with a plain pass-through (priority 5).
 
@@ -291,7 +306,7 @@ The loop gets a few more lines than with a plain pass-through (priority 5).
 
 **Let a jdssc error leave the request loop at once.**
 The loop raises a `JDSSException` again before its catch-all, so the OS error of the hook reaches the call.
-The hook reads the error object through the same completion as `_send`.
+Its hook reads each field of the error object with a default.
 The option changes the request loop and the hook.
 Its diff, [diff_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop](#diff_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop), shows the core of the change.
 
@@ -316,26 +331,30 @@ The jdssc error would not say that the appliance had an OS error (priority 2).
 ## Decision
 [Decision](#decision)
 
-**Complete the error object of every failed reply in the proxy, [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy).
+**Read each field of the error object with a default, at every place where a REST call reads it, [aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call](#aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call).
 Keep the resends of an OS error reply, and raise the OS error once every round is spent, [aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends).
-The change stays in `rest_proxy.py` and in `_general_error` of `rest.py`, and every REST call keeps its code.
-A success code that a call does not expect is left to question 2, and a success reply without its data to later work.**
+Keep the resends of a reply whose body is not JSON as well, and raise an error that quotes the body, unless an OS error came.
+The change stays in `rest.py`, in the request loop and the hook of `rest_proxy.py`, and in one new exception class.
+jdssc sends the same requests as often as today.
+A success code that a call does not expect is left to question 2, and a 204 reply to question 10.
+A success reply without its data is left to later work.**
 
-Rationale: a complete error object passes unchanged, so recognised replies keep their errors (priorities 1, 3).
+Rationale: a reply that a call reads today takes the same path, so recognised replies keep their errors (priorities 1, 3).
 Keeping the resends keeps every operation that passes today (priority 1).
-Every error reply then ends in a jdssc error with the appliance's message, for the calls of today and for later ones (priority 2).
-Unlike a conversion of every Python error, the completion leaves jdssc's own faults visible as Python errors (priority 4).
-The change adds one helper and touches `_send`, `_general_error`, the hook and the request loop (priority 5).
-The price: an empty error object changes the error of the two extend calls, a reply that no recording shows (priority 1). [Risk 5](#risks)
-An OS error that every round meets ends in a different error, which a few handlers treat apart (priority 1). [Risk 1](#risks)
-The calls keep reading fields directly and rely on the proxy for them.
-A test that bypasses the proxy does not see the completion.
-An OS error reply still costs at least 51 seconds and repeated creates before the caller sees it.
-A reader who wants no reply to change its path would choose [aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call](#aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call), at the cost of thirty edits.
+Every error reply then ends in a jdssc error with the appliance's message, or with the start of a body that is not JSON (priority 2).
+Each call reads its reply safely on its own, also when a unit test hands it the reply (priority 2).
+Unlike a conversion of every Python error, the defaults leave jdssc's own faults visible as Python errors (priority 4).
+The price: 108 edited lines in 33 calls, each of which could bring a bug of its own (priorities 1, 5). [Risk 6](#risks)
+A call added later can read a field directly again, and nothing in the code stops it (priority 2). [Risk 3](#risks)
+An OS error or a reply that is not JSON in every round ends in another error, which a few handlers treat apart (priority 1). [Risk 1](#risks)
+Either still costs at least 51 seconds and repeated creates before the caller sees it.
+A 204 reply still raises a Python error in 44 calls until question 10 is answered.
+A reader who wants one change in the proxy for every call would choose [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy), at the cost of a changed error in the two extend calls.
 A reader who puts a fast, single attempt above priority 1 would choose [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop](#aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop).
 
 [Decision 1](#1-td_adr_record_number_0010_shared_with_jwt_design) gives this document the number 0010, which it shares with the JWT authentication design.
 [Decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept) keeps the resends, and [decision 4](#4-td_plugin_jdssc_rest_error_handling_priorities_no_regression_first) puts priority 1 first.
+[Decision 8](#8-td_plugin_jdssc_rest_error_fields_defaulted_in_each_call) adopts the option of Group 1, and [decision 9](#9-td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error) keeps a reply that is not JSON as an OS error is kept.
 
 ## Tactical concerns
 [Tactical_concerns](#tactical-concerns)
@@ -345,8 +364,7 @@ A reader who puts a fast, single attempt above priority 1 would choose [aopt_plu
 
 - **2. Should a call that expects one success code accept another one?**
   Today eight calls send such a reply down the error path. [bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error](#bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error)
-  After stage 1, five of them raise a jdssc error that reports the success as a failure.
-  The other three still raise a Python error.
+  After stage 1, all eight raise a jdssc error that reports the success as a failure.
 
   The question is open for two reasons:
   - No recording shows such a code for these requests.
@@ -356,6 +374,19 @@ A reader who puts a fast, single attempt above priority 1 would choose [aopt_plu
   The choices:
   - accept any code from 200 to 299 in the eight calls: one more commit, and a reply whose meaning changed would pass unnoticed;
   - raise a jdssc error that names the code: an operation that succeeded is reported as failed, and a retried create meets "already exists".
+
+- **10. Should `_send` give a reply with code 204 an `error` field of `None`?**
+  Today such a reply has no `error` field, and 44 calls raise a Python error for it. [bug_plugin_jdssc_rest_no_content_reply_without_error_field_raises_python_error](#bug_plugin_jdssc_rest_no_content_reply_without_error_field_raises_python_error)
+  Seven of them accept 204 as a success.
+  Stage 1 reads the fields of the error object, but not the object itself, so it leaves these calls as they are.
+
+  The question is open for two reasons:
+  - The recordings show code 204 only for DELETE requests, and every delete call reads it correctly.
+  - The fix is a line in `rest_proxy.py`, which the option chosen for Group 1 leaves alone.
+
+  The choices:
+  - add the line to stage 1: in a run of every call, the 44 Python errors became 9 returns and 35 jdssc errors, and nothing else changed;
+  - leave the 37 calls that do not expect 204 to question 2, and the seven that accept it to later work.
 
 ### Tactical decisions
 [Tactical_decisions](#tactical-decisions)
@@ -419,7 +450,7 @@ The user.
 
 **References**
 
-[aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends), [Stage 2](#stage-2-os-error-raised-after-the-resends), [Measurements](#measurements)
+[aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends), [Stage 2](#stage-2-errors-raised-after-the-resends), [Measurements](#measurements)
 
 #### 4 `td_plugin_jdssc_rest_error_handling_priorities_no_regression_first`
 
@@ -563,51 +594,131 @@ The user.
 
 [Related documents](#related-documents), [Imported names](#imported-names), [ID sources](#id-sources)
 
+#### 8 `td_plugin_jdssc_rest_error_fields_defaulted_in_each_call`
+
+**Question**
+
+Which option of Group 1 should the document adopt?
+
+**Choices**
+
+- [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy): complete the error object in the proxy.
+- [aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call](#aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call): read each field with a default where a call reads it.
+- [aopt_plugin_jdssc_rest_python_errors_converted_at_call_boundary](#aopt_plugin_jdssc_rest_python_errors_converted_at_call_boundary): convert any Python error at the boundary of the REST client.
+
+**Decision**
+
+Read each field with a default where a call reads it.
+The proposal of 2026-12-17 had chosen the completion in the proxy.
+Stage 1 changes `rest.py` only, and no reply that a call reads today changes its path.
+
+**Original decision**
+
+> lets get back to options of adr 0010
+> for first I will pick aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call
+> please provide entire list of edits
+
+The agent gave the list of edits and ran every REST call of the edited code through the proxy.
+The user answered:
+
+> yes, update adr 0010
+
+**Decided by**
+
+The user.
+
+**References**
+
+[Group 1](#group-1-reading-an-incomplete-error-object), [Decision](#decision), [Stage 1](#stage-1-error-replies-read-as-jdssc-errors), [diff_plugin_jdssc_rest_error_field_reads_given_defaults](#diff_plugin_jdssc_rest_error_field_reads_given_defaults)
+
+#### 9 `td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error`
+
+**Question**
+
+Should the proxy keep the error of a reply that is not JSON, as it keeps an OS error, and raise it after the resends?
+
+**Choices**
+
+- Leave it as today: the reply ends as a communication failure.
+- Keep it as the OS error is kept, and raise an error that quotes the body.
+
+**Decision**
+
+Keep it, and raise `JDSSResponseDecodeException` with the request and the start of the body once every round is spent.
+An OS error, where one came, is raised in its place.
+The resends stay as they are.
+
+**Original decision**
+
+> for second aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends
+> also I think that same error recording should be done for Decode Error
+
+The agent chose a new exception class, the OS error first where both came, and the first 200 characters of the body for the message.
+It reported these choices, and the user answered:
+
+> yes, update adr 0010
+
+**Decided by**
+
+The user.
+
+**References**
+
+[bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure), [impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends](#impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends), [Risk 1](#risks)
+
 ## What changes
 [What_changes](#what-changes)
 
 Each stage is one commit.
 Once question 2 is answered, its answer adds a stage for a success code that a call does not expect.
+Once question 10 is answered, its answer may add an item to stage 1 for a 204 reply.
 
 ### Stage 1: error replies read as jdssc errors
 [Stage_1_error_replies_read_as_jdssc_errors](#stage-1-error-replies-read-as-jdssc-errors)
 
-#### impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed
+#### impl_plugin_jdssc_rest_error_field_reads_given_defaults
 
-**Give the error object of every failed reply the fields that the REST calls read.**
-Add a function `_error_fields` to `rest_proxy.py`.
-It returns a copy of the error object in which `class` and `message` are strings and `errno` exists.
-A missing `class` or `message`, or one that is not a string, becomes an empty string.
-A missing `errno` becomes `None`.
-A reply without an error object gets one with these three fields.
-In `_send`, pass the error object of every reply with a code from 300 up through `_error_fields`. [rest_proxy.py:289–292](../../jdssc/jdssc/jovian_common/rest_proxy.py#L289-L292)
-Leave a reply with a code below 300 as it is, so that the resend of a GET without data still sees `None`. [rest_proxy.py:206–227](../../jdssc/jdssc/jovian_common/rest_proxy.py#L206-L227)
-Give a reply with code 204 an `error` field of `None`, so that every reply has `code`, `error` and `data`. [rest_proxy.py:276–278](../../jdssc/jdssc/jovian_common/rest_proxy.py#L276-L278)
-The empty values match none of the patterns that the calls compare with, so such a reply goes to `_general_error`.
-Its diff is [diff_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#diff_plugin_jdssc_rest_proxy_failed_reply_error_object_completed).
+**Read every field of the error object through a helper that gives a default.**
+Add a static method `_error_field(resp, key, default=None)` to `JovianRESTAPI`, before `_general_error`. [rest.py:115](../../jdssc/jdssc/jovian_common/rest.py#L115)
+It returns the field where the reply has an error object that holds it with a value other than `None`, and `default` otherwise.
+That covers a reply without an error object, an error object that is not a dict, and a field that is missing or null.
+Rewrite the 108 lines of 33 calls that read a field of the error object, in four forms:
+
+- a test such as `'message' in resp['error']` or `'class' in resp.get('error', {})`, 40 of them, becomes `self._error_field(resp, 'message') is not None`;
+- an index such as `resp['error']['errno']`, 62 of them, becomes `self._error_field(resp, 'errno')`;
+- a call such as `resp['error'].get('message')`, 6 of them, becomes `self._error_field(resp, 'message')`;
+- a field handed to a regular expression, 48 of the reads above, gets `''` as its default, as in `self.resource_dne_msg.match(self._error_field(resp, 'message', ''))`.
+
+None of the 20 regular expressions of `JovianRESTAPI` matches an empty string, so the default matches no recognised reply.
+A test of the error object itself, such as `if resp["error"]:`, stays as it is.
+`delete_lun` holds the most edits, 18, and `modify_lun` the next most, 7.
+Its diff is [diff_plugin_jdssc_rest_error_field_reads_given_defaults](#diff_plugin_jdssc_rest_error_field_reads_given_defaults).
 
 Closes [bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error), with the item below.
 Closes [bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error) and [bug_plugin_jdssc_rest_error_object_without_class_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_class_raises_key_error).
 Meets [rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception](#rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception) and [rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception](#rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception).
-What must hold: for any reply with a code from 300 up, every REST call raises `JDSSException` or a subclass of it.
-For a complete error object, each call raises the same error as in the current code.
+What must hold: no line of `rest.py` outside `_error_field` reads a field of the error object directly.
+For any reply with a code from 300 up and a JSON body, every REST call raises `JDSSException` or a subclass of it.
+A reply that a call reads in the current code without a Python error takes the same path, and raises the same error.
 
 #### impl_plugin_jdssc_rest_general_error_names_http_code
 
-**Let `_general_error` accept a reply without an error object, and name the HTTP code in its message.**
-Read the error object as empty when the reply has none. [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130)
-Put the HTTP code of the reply in the message.
-It replaces the `code` field of the error object, which no recorded error object has.
+**Let `_general_error` read the reply through `_error_field`, and name the HTTP code in its message.**
+Read `class` and `message` through `_error_field`, with "Unknown" as the default. [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130)
+Take the code from the `code` of the reply, in place of the `code` field of the error object, which no recorded error object has.
+Build the full message for every reply, also for a 204 reply, which has no `error` field and today gives the text "Request ... failure".
 Keep the rest of the message as it is, so that the appliance's message stays in it and the plugin's text matches still find it.
+The item comes after the one above, whose helper it uses.
 Its diff is [diff_plugin_jdssc_rest_general_error_names_http_code](#diff_plugin_jdssc_rest_general_error_names_http_code).
 
 Closes [bug_plugin_jdssc_rest_general_error_message_names_no_http_code](#bug_plugin_jdssc_rest_general_error_message_names_no_http_code).
+Closes [bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error), with the item above.
 Meets [rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception](#rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception), together with the item above.
 What must hold: the message of a general error holds the request, the HTTP code, the error class and the appliance's message.
-A part that the reply lacks reads "Unknown".
+A part that the reply lacks, or that is null, reads "Unknown".
 
-### Stage 2: OS error raised after the resends
-[Stage_2_OS_error_raised_after_the_resends](#stage-2-os-error-raised-after-the-resends)
+### Stage 2: errors raised after the resends
+[Stage_2_errors_raised_after_the_resends](#stage-2-errors-raised-after-the-resends)
 
 #### impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends
 
@@ -615,8 +726,9 @@ A part that the reply lacks reads "Unknown".
 Add `except jexc.JDSSOSException` before the catch-all of the request loop. [rest_proxy.py:197–201](../../jdssc/jdssc/jovian_common/rest_proxy.py#L197-L201)
 It keeps the error, moves to the next host and goes on, as the catch-all does today.
 After the last round, raise the kept OS error, if there is one, in place of `JDSSCommunicationFailure`. [rest_proxy.py:234](../../jdssc/jdssc/jovian_common/rest_proxy.py#L234)
-In the hook, pass the error object through `_error_fields` before reading `class`, `errno` and `message`. [rest_proxy.py:294–322](../../jdssc/jdssc/jovian_common/rest_proxy.py#L294-L322)
-Log `errno` with `%s`, since it can now be `None`.
+In the hook, return when the error object is not a dict, and read `class`, `errno` and `message` with `get`. [rest_proxy.py:294–322](../../jdssc/jdssc/jovian_common/rest_proxy.py#L294-L322)
+Log `errno` with `%s`, since it can be missing.
+Where the reply has no message, give `JDSSOSException` the class of the reply in its place.
 Its diff is [diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop_and_hook](#diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop_and_hook).
 
 Closes [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure).
@@ -624,7 +736,27 @@ The resends stay, by [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends
 Meets [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today).
 What must hold: the proxy sends a request again in the same cases and as often as in the current code.
 When no attempt succeeds and an OS error reply came, the call raises `JDSSOSException` with the appliance's message.
-Otherwise it raises `JDSSCommunicationFailure`, as in the current code.
+Otherwise it raises `JDSSCommunicationFailure`, as in the current code, unless the item below applies.
+
+#### impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends
+
+**Keep the error of a reply that is not JSON through the resends, and raise it after the last round, unless an OS error came.**
+Add the class `JDSSResponseDecodeException`, a subclass of `JDSSException`, to `exception.py`, after `JDSSOSException`. [exception.py:295–301](../../jdssc/jdssc/jovian_common/exception.py#L295-L301)
+It takes the request and the body, and its message names the request and quotes the first 200 characters of the body.
+In the branch of the request loop for `json.JSONDecodeError`, keep such an error, built from the request and the body that the decode error holds. [rest_proxy.py:192–195](../../jdssc/jdssc/jovian_common/rest_proxy.py#L192-L195)
+Then move to the next host, as today.
+After the last round, raise the kept OS error if there is one, else the kept decode error, and `JDSSCommunicationFailure` only where neither came.
+The OS error goes first, because it is the appliance's own message about the request.
+The message holds no HTTP code: the decode error leaves `_send` before `_send` returns the code. [rest_proxy.py:275–287](../../jdssc/jdssc/jovian_common/rest_proxy.py#L275-L287)
+The item comes after the one above, in the same commit.
+Its diff is [diff_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends](#diff_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends).
+
+Closes [bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure), by [decision 9](#9-td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error).
+Meets [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today).
+What must hold: every request is sent as often as in the current code.
+When no attempt succeeds and no OS error came, a reply that was not JSON makes the call raise `JDSSResponseDecodeException`.
+Its message quotes the start of the last such body.
+A 401 reply whose body is `401 unauthorized` still ends jdssc through `exit(1)`.
 
 ### Stage 3: changelog
 [Stage_3_changelog](#stage-3-changelog)
@@ -633,29 +765,31 @@ Otherwise it raises `JDSSCommunicationFailure`, as in the current code.
 
 **Record stages 1 and 2 in `debian/changelog`.**
 Say that jdssc reports every error reply of the appliance as a jdssc error, and names the HTTP code in a general error.
-Say that an OS error reply that every attempt meets ends in the appliance's message, in place of a communication failure.
+Say that an OS error reply met in every attempt ends in the appliance's message, in place of a communication failure.
+Say the same of a reply that is not JSON, whose error quotes the start of the reply.
 What must hold: the changelog entry of the release that carries stages 1 and 2 names both changes.
 
 ## Consequences
 [Consequences](#consequences)
 
-- An error reply of any shape would end in a jdssc error, which the handlers of jdssc and the plugin would act on.
+- Any error reply with a JSON body would end in a jdssc error, which the handlers of jdssc and the plugin would act on.
 - A disk delete whose detach gets a reply without an error object would log the warning of `_delete_volume` and delete the zvol.
   Today jdssc stops there with status 1.
 - The commands would log the appliance's message, in place of a traceback.
 - On JovianDSS 2, a share read during the share comment fault would end in a jdssc error that names code 500.
 - A rejected login on JovianDSS 2 would end every call in a jdssc error, where three calls raise `KeyError` today.
-- A general error would name the HTTP code, where it reads "Unknown" today.
+- A general error would name the HTTP code, where it reads "Unknown" today, and a null field would read "Unknown", where it reads "None".
 - An OS error reply that every attempt meets would end in the appliance's message, in place of a communication failure.
   The request would reach the appliance as often as today, and an error that passes on a later attempt would still pass.
-- An empty error object would make `extend_lun` and `extend_nas_volume` raise `JDSSRESTException`, where they raise a general error today.
-- Three calls would still raise a Python error for a success code that they do not expect, until question 2 is answered.
-- A unit test that hands a REST call a reply directly would have to give it a completed error object.
+- A reply that is not JSON in every attempt, such as a proxy's error page, would end in an error that quotes its start.
+- Each REST call would read an incomplete error object safely on its own, also in a unit test that hands it a reply.
+- Eight calls would report a success code they do not expect as a failure, in a jdssc error, until question 2 is answered.
+- A 204 reply would still raise a Python error in 44 calls, until question 10 is answered.
 
 Confidence: high for the replies that the recordings show.
-A prototype of stages 1 and 2 was run against all 59 calls through the real proxy. [Measurements](#measurements)
+A prototype of stages 1 and 2 was run against all 60 calls through the real proxy, with 3,759 replies each. [Measurements](#measurements)
 The 184 unit tests of jdssc passed with it.
-Re-evaluate when a REST call reads a field of the error object other than `class`, `errno` and `message`.
+Re-evaluate when a REST call reads the error object other than through `_error_field`.
 Re-evaluate as well when the appliance answers a request of jdssc with an error under a success code.
 Re-evaluate the resends once recordings show how often an OS error reply passes on a later attempt.
 
@@ -663,17 +797,19 @@ Re-evaluate the resends once recordings show how often an OS error reply passes 
 [Risks](#risks)
 
 **Backward compatibility, preserved.** Every reply that jdssc recognises would raise the same error as today.
-The commands, their options and the requests that jdssc sends would stay the same.
+The commands, their options and the requests that jdssc sends would stay the same, and so would the number of times a request is sent.
 
 **Backward compatibility, not preserved.** The text of a general error would change, since it would name the HTTP code.
-A reply without an error object would no longer give the text "Request ... failure".
+A null field of the error object would read "Unknown" in place of "None".
+A 204 reply that `create_lun` or `create_share` does not expect would no longer give the text "Request ... failure".
 An OS error reply that every attempt meets would raise `JDSSOSException`, in place of `JDSSCommunicationFailure`.
-An empty error object would change the error of the two extend calls.
+A reply that is not JSON in every attempt would raise `JDSSResponseDecodeException`, in place of `JDSSCommunicationFailure`.
 A handler that goes on after a jdssc error would also go on after replies that stop jdssc today.
 
-1. **A caller that treats a communication failure apart could act differently on an OS error.**
-   After stage 2, an OS error reply that every attempt meets would raise `JDSSOSException` in place of `JDSSCommunicationFailure`.
-   Nine command handlers log their own message for a communication failure, and would log the appliance's message instead. [volume.py:244–250](../../jdssc/jdssc/volume.py#L244-L250)
+1. **A caller that treats a communication failure apart could act differently on an OS error or a reply that is not JSON.**
+   After stage 2, such a reply met in every attempt would raise `JDSSOSException` or `JDSSResponseDecodeException` in place of `JDSSCommunicationFailure`.
+   Nine command handlers log their own message for a communication failure, and five of them exit with its status 4. [volume.py:244–250](../../jdssc/jdssc/volume.py#L244-L250)
+   They would log the error's message instead, and those five would exit with status 1.
    `list_volumes` passes a communication failure on, but turns any other jdssc error into a plain `Exception`. [kisoofs_plugin_jdssc_list_volumes_turns_jdss_error_into_python_exception](#kisoofs_plugin_jdssc_list_volumes_turns_jdss_error_into_python_exception)
    An OS error there would end in a traceback that holds the appliance's message, where today it ends in the communication failure.
    Guard: the plugin fails the operation either way.
@@ -681,20 +817,18 @@ A handler that goes on after a jdssc error would also go on after replies that s
 2. **A handler that goes on after a jdssc error could go on where jdssc stops today.**
    For example, `_delete_volume` would delete the zvol after a detach whose reply had no error object, and could leave an empty target.
    Guard: the warning that `_delete_volume` logs, which is how the handler is meant to work. [driver.py:427–432](../../jdssc/jdssc/jovian_common/driver.py#L427-L432)
-3. **A REST call added later could read a field that the completion does not supply.**
+3. **A REST call added later could read a field of the error object directly.**
    It would then raise a Python error for an incomplete error object.
    Guard: [rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception](#rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception) and the test built from [Testing step 1](#testing).
-4. **A unit test that hands a REST call a reply directly would not see the completion.**
-   Such a test could use a reply that the proxy never returns, and find or miss a Python error that cannot happen.
-   Guard: none in the code.
-   The tests built from Testing steps 1 to 3 send their replies through the proxy.
-5. **An empty error object would change the error of the two extend calls.**
-   `extend_lun` and `extend_nas_volume` test `if resp["error"]:`, which `{}` fails and a completed object passes. [rest.py:272–278](../../jdssc/jdssc/jovian_common/rest.py#L272-L278), [rest.py:2159–2167](../../jdssc/jdssc/jovian_common/rest.py#L2159-L2167)
-   They would raise `JDSSRESTException`, where they raise a general error today.
-   The message would change, and so could the exit status of the command.
-   No recording shows an empty error object.
-   Guard: both are jdssc errors, which every handler catches.
-   The plugin checks only whether jdssc exited with status 0. [Common.pm:1507–1520](../../OpenEJovianDSS/Common.pm#L1507-L1520)
+   No check in the code stops such a read.
+4. **No longer a risk: a unit test that does not see the completion of the proxy.**
+   It came with [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy), which [decision 8](#8-td_plugin_jdssc_rest_error_fields_defaulted_in_each_call) did not adopt.
+5. **No longer a risk: an empty error object that changes the error of the two extend calls.**
+   It came with the same option, and [Testing step 11](#testing) checks that their error stays as it is.
+6. **One of the 108 edited lines could change what a call does with a reply.**
+   A wrong default or a wrong form of test would send a reply down another path, or change the error that a call raises.
+   Guard: a run of every REST call with 3,759 replies, in which no reply that the current code reads changed its path or error type. [Measurements](#measurements)
+   [Testing step 4](#testing) repeats the check for the complete error objects that the recordings show.
 
 ## Affected systems and files
 [Affected_systems_and_files](#affected-systems-and-files)
@@ -703,7 +837,7 @@ A handler that goes on after a jdssc error would also go on after replies that s
 
 | System | Effect of this document | Where |
 |---|---|---|
-| jdssc REST layer | Completes the error object of a failed reply, names the HTTP code in a general error, and raises an OS error once the resends are spent | Stages 1 and 2 |
+| jdssc REST layer | Reads every field of the error object with a default, names the HTTP code in a general error, and raises an OS error or the error of a reply that is not JSON once the resends are spent | Stages 1 and 2 |
 | jdssc driver and commands | No code change. They receive jdssc errors where Python errors reached `main` before | — |
 | Proxmox plugin | No code change. It receives the commands' messages in place of tracebacks | — |
 | JovianDSS appliance | No change. It gets the same requests as today | — |
@@ -714,9 +848,9 @@ A handler that goes on after a jdssc error would also go on after replies that s
 
 | File | Change | Stage |
 |---|---|---|
-| `jdssc/jdssc/jovian_common/rest_proxy.py` | Add `_error_fields`, complete the error object in `_send`, and give a 204 reply an `error` field | 1 |
-| `jdssc/jdssc/jovian_common/rest.py` | Accept a reply without an error object in `_general_error`, and name the HTTP code | 1 |
-| `jdssc/jdssc/jovian_common/rest_proxy.py` | Keep an OS error in the request loop and raise it after the last round, and read the hook's error object through `_error_fields` | 2 |
+| `jdssc/jdssc/jovian_common/rest.py` | Add `_error_field`, read every field of the error object through it in 33 calls, and name the HTTP code in `_general_error` | 1 |
+| `jdssc/jdssc/jovian_common/rest_proxy.py` | Keep an OS error and the error of a reply that is not JSON in the request loop, raise them after the last round, and read the hook's fields with `get` | 2 |
+| `jdssc/jdssc/jovian_common/exception.py` | Add `JDSSResponseDecodeException` | 2 |
 | `debian/changelog` | Record stages 1 and 2 | 3 |
 
 ## Testing
@@ -725,6 +859,7 @@ A handler that goes on after a jdssc error would also go on after replies that s
 1. **A failed reply without an error object** ([bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error)).
    Sent through the proxy with code 500 and `"error": null`, every REST call raises `JDSSException` or a subclass, and none raises a Python error.
    The message of a general error names the request and code 500.
+   Handed to a call directly, without the proxy, the same reply gives the same result.
 2. **An error object without `errno`** ([bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error)).
    A snapshot delete answered with code 500, class `opene.storage.zfs.zfs.ZfsOeError` and no `errno` raises `JDSSException`.
    The recordings show this reply for a snapshot delete under the path of a dataset.
@@ -735,7 +870,7 @@ A handler that goes on after a jdssc error would also go on after replies that s
    For complete error objects of the kinds that the recordings show, each REST call raises the same error as in the current code.
    The cases are a missing resource with `errno` 1, a 404 `ItemNotFoundError` and a 409 conflict.
    They also include a busy dataset with `errno` 1000, an existing snapshot with `errno` 5 and a 400 validation error.
-5. **A GET without data** ([impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed)).
+5. **A GET without data** ([rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today)).
    A GET answered 200 with `"data": null` and `"error": null` is still sent again to the next host.
    It ends as a communication failure once every round is spent.
 6. **An OS error reply** ([bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure), [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept)).
@@ -746,18 +881,27 @@ A handler that goes on after a jdssc error would also go on after replies that s
    `_delete_volume` logs its warning and deletes the zvol, and jdssc exits with status 0.
 8. **A success code that a call does not expect** ([question 2](#open-questions)).
    What has to hold follows from the answer to question 2.
-   Until then, the result is the list of the eight calls that still raise a Python error for code 200.
+   Until then, the result is the list of the eight calls that raise a jdssc error for code 200.
 9. **jdssc against JovianDSS 2** ([gap_lab_jdssc_against_jovian_dss_2](#gap_lab_jdssc_against_jovian_dss_2)).
    On the lab appliance of JovianDSS 2, send a target delete through jdssc with the storage's Basic login.
    Record the reply and the error that jdssc raises.
    A Python error, or a reply other than the recorded 401, leaves the gap open.
 10. **An OS error that passes on a later attempt** ([rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today)).
     A create answered with an OS error on its first attempt and with 201 on its second succeeds, as in the current code.
-11. **An empty error object in the extend calls** ([risk 5](#risks)).
-    `extend_lun` and `extend_nas_volume` answered 500 with `"error": {}` raise `JDSSRESTException`.
-    The test records the change that risk 5 describes.
+11. **An empty error object in the extend calls** ([rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception](#rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception)).
+    `extend_lun` and `extend_nas_volume` answered 500 with `"error": {}` raise a general error, as in the current code.
+12. **A reply that is not JSON** ([bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure), [decision 9](#9-td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error)).
+    A request answered 502 with an HTML page on every attempt reaches the appliance as often as in the current code.
+    It then raises `JDSSResponseDecodeException` with the request and the start of the page.
+    With an OS error reply from one host and an HTML page from another, the call raises `JDSSOSException`.
+    A 401 reply whose body is `401 unauthorized` still ends jdssc with status 1.
+13. **A null field** ([impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code)).
+    A 500 reply whose `class`, `errno` and `message` are null raises a general error whose class and reason read "Unknown".
+14. **A 204 reply** ([question 10](#open-questions)).
+    What has to hold follows from the answer to question 10.
+    Until then, the result is the list of the 44 calls that raise a Python error for code 204.
 
-These cases do not show how often either release sends a failed reply without an error object, or an OS error reply. [Evidence gaps](#evidence-gaps)
+These cases do not show how often either release sends a failed reply without an error object, an OS error reply or a reply that is not JSON. [Evidence gaps](#evidence-gaps)
 
 ## Related documents
 [Related_documents](#related-documents)
@@ -769,7 +913,7 @@ These cases do not show how often either release sends a failed reply without an
 - The JWT authentication design shares this document's number by [decision 1](#1-td_adr_record_number_0010_shared_with_jwt_design). [JWT authentication design](https://github.com/open-e/JovianDSS-Proxmox/blob/adefebdc941053df84ff0ce25347cb6adaca8b95/docs/design/0010-jwt-rest-authentication-design.md)
   Its token login decides whether jdssc reaches the replies of JovianDSS 2. [gap_lab_jdssc_against_jovian_dss_2](#gap_lab_jdssc_against_jovian_dss_2)
 - The issue on a failed reply without an error object describes the first finding and its effect on ADR 0011. [Issue](../issues/jdssc-failed-reply-without-error-object.md)
-- Review finding F-16 brought the resend of a GET without data, which stage 1 keeps. [Review finding F-16](../issues/code-review-4e6281d.md#f-16-rest-failover-retry-window-cut-below-joviandss-vip-failover-time)
+- Review finding F-16 brought the resend of a GET without data, which stage 2 keeps. [Review finding F-16](../issues/code-review-4e6281d.md#f-16-rest-failover-retry-window-cut-below-joviandss-vip-failover-time)
 - The recordings of the appliance's REST API hold the reply shapes. [jdss-rest-api-spec](https://github.com/open-e/jdss-rest-api-spec/tree/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical)
 - pve-testing runs this document's lab steps. Its registry of names holds this document's names as of 2026-12-18, and takes no more ([decision 7](#7-td_adr_names_imported_per_record_in_place_of_registry)). [pve-testing registry](https://github.com/open-e/pve-testing/blob/f259362/issues/README.md)
 
@@ -814,6 +958,9 @@ A later record, with that evidence, decides whether the resends end or get a cou
 - 2026-12-18 — The user added the kind `kisoofs_` for known issues out of scope, and a fixed Appendix part for bugs. [Decision 5](#5-td_adr_known_issues_out_of_scope_kind_kisoofs)
 - 2026-12-18 — The user asked for findings in subsections, with diagrams where they help, and for the aspect Found by. [Decision 6](#6-td_adr_findings_described_in_subsections_with_found_by)
 - 2026-12-21 — The user replaced the registry of names with a list of imported names in each record, and renamed Relationship to other designs. [Decision 7](#7-td_adr_names_imported_per_record_in_place_of_registry)
+- 2026-12-21 — The user chose to read each field of the error object with a default, and asked for the full list of edits. [Decision 8](#8-td_plugin_jdssc_rest_error_fields_defaulted_in_each_call)
+- 2026-12-21 — The user asked that a reply that is not JSON be kept through the resends as an OS error is. [Decision 9](#9-td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error)
+- 2026-12-21 — Runs of every REST call with 3,759 replies tested the chosen options, and found the 204 reply without an error field. [Measurements](#measurements)
 
 ## Appendix
 [Appendix](#appendix)
@@ -829,7 +976,7 @@ The places are in `rest.py` and `rest_proxy.py` of the current code.
 ##### Where
 
 - `_general_error`, [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130), which builds the error of almost every failed request.
-- About twenty more lines that test `'message' in resp['error']` or `'class' in resp.get('error', {})`, such as [rest.py:469](../../jdssc/jdssc/jovian_common/rest.py#L469), [rest.py:588](../../jdssc/jdssc/jovian_common/rest.py#L588) and [rest.py:1848](../../jdssc/jdssc/jovian_common/rest.py#L1848).
+- Forty more lines that test `'message' in resp['error']` or `'class' in resp.get('error', {})`, such as [rest.py:469](../../jdssc/jdssc/jovian_common/rest.py#L469), [rest.py:588](../../jdssc/jdssc/jovian_common/rest.py#L588) and [rest.py:1848](../../jdssc/jdssc/jovian_common/rest.py#L1848).
 
 ##### What happens
 
@@ -850,7 +997,7 @@ flowchart TD
 
 ##### Effect
 
-56 of the 59 calls raise a Python error.
+57 of the 60 calls raise a Python error.
 The handlers of the driver, the commands and the plugin do not run, and jdssc exits with status 1 and a traceback.
 
 ##### Evidence
@@ -869,7 +1016,7 @@ The [issue](../issues/jdssc-failed-reply-without-error-object.md) records that f
 
 ##### Assigned to
 
-[impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed) and [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1.
+[impl_plugin_jdssc_rest_error_field_reads_given_defaults](#impl_plugin_jdssc_rest_error_field_reads_given_defaults) and [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1.
 
 #### bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error
 
@@ -904,7 +1051,7 @@ The user asked for the scan.
 
 ##### Assigned to
 
-[impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1, which completes `errno`.
+[impl_plugin_jdssc_rest_error_field_reads_given_defaults](#impl_plugin_jdssc_rest_error_field_reads_given_defaults), stage 1, which reads `errno` with a default.
 
 #### bug_plugin_jdssc_rest_error_object_without_class_raises_key_error
 
@@ -946,7 +1093,7 @@ Claude Opus 5.5 (`claude-opus-5-5`) matched the fault to the replies of JovianDS
 
 ##### Assigned to
 
-[impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1, which completes `class`.
+[impl_plugin_jdssc_rest_error_field_reads_given_defaults](#impl_plugin_jdssc_rest_error_field_reads_given_defaults), stage 1, which reads `class` with a default.
 
 #### bug_plugin_jdssc_rest_general_error_message_names_no_http_code
 
@@ -1038,6 +1185,39 @@ Claude Opus 5.5 (`claude-opus-5-5`) found it again on 2026-12-17, in its scan of
 `bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure`, which held this fault and the resends as one bug until 2026-12-18.
 This document fixes the error that the caller sees, and [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept) keeps the resends, so each got a name of its own.
 
+#### bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure
+
+##### Where
+
+- `_send_with_retry` and `_send`, [rest_proxy.py:252–292](../../jdssc/jdssc/jovian_common/rest_proxy.py#L252-L292), which send a request again when its reply is not JSON, up to five times in all.
+- The branch of the request loop for `json.JSONDecodeError`, [rest_proxy.py:192–195](../../jdssc/jdssc/jovian_common/rest_proxy.py#L192-L195).
+
+##### What happens
+
+`_send` cannot decode the body, and `_send_with_retry` sends the request again, up to five times in all.
+The loop then drops the decode error and goes on with the next host.
+Once every round is spent, it raises `JDSSCommunicationFailure`, whose message says that no host responded.
+A plain-text 401 other than `401 unauthorized` takes the same path.
+
+##### Effect
+
+The caller sees a communication failure, though a host answered, and the body of the answer is lost.
+With the defaults, a request whose every reply is not JSON is sent 85 times to each host before the error.
+
+##### Evidence
+
+Code reading, and a run of the request loop with two hosts and two rounds ([Measurements](#measurements)).
+The recordings hold failed replies whose body is not JSON, for names with an encoded slash ([What the recordings show](#what-the-recordings-show)).
+
+##### Found by
+
+Andrei Perepiolkin, on 2026-12-21, while choosing the options of this document, asked that the error of such a reply be kept as the OS error is.
+The [issue](../issues/jdssc-failed-reply-without-error-object.md) had described the path on 2026-12-17, and review finding [D11](../issues/code-review-v1.0.0-full.md#d11-medium--transport-retry-semantics-resend-non-idempotent-requests) its resends, without calling the lost reply a fault.
+
+##### Assigned to
+
+[impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends](#impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends), stage 2.
+
 #### bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error
 
 ##### Where
@@ -1074,12 +1254,53 @@ The user asked for the scan.
 
 Not assigned: [question 2](#open-questions) decides what such a code means.
 
+#### bug_plugin_jdssc_rest_no_content_reply_without_error_field_raises_python_error
+
+##### Where
+
+- `_send`, [rest_proxy.py:276–278](../../jdssc/jdssc/jovian_common/rest_proxy.py#L276-L278), which returns a reply with code 204 without an `error` field.
+- The seven calls that accept 204 and read `resp["error"]` first:
+  `create_target_user`, [rest.py:686](../../jdssc/jdssc/jovian_common/rest.py#L686);
+  `set_target_incoming_users_active`, [rest.py:753](../../jdssc/jdssc/jovian_common/rest.py#L753);
+  `set_target_assigned_vips`, [rest.py:786](../../jdssc/jdssc/jovian_common/rest.py#L786);
+  `create_snapshot`, [rest.py:1061](../../jdssc/jdssc/jovian_common/rest.py#L1061);
+  `create_volume_from_snapshot`, [rest.py:1105](../../jdssc/jdssc/jovian_common/rest.py#L1105);
+  `create_nas_snapshot`, [rest.py:1876](../../jdssc/jdssc/jovian_common/rest.py#L1876);
+  and `create_nas_clone`, [rest.py:2011](../../jdssc/jdssc/jovian_common/rest.py#L2011).
+- 37 calls that do not expect 204, most of them reads such as `get_lun` and `get_targets`.
+
+##### What happens
+
+Each of the seven tests `resp["error"]` before the code, and raises `KeyError` on a 204 reply, though it lists 204 among its success codes.
+The other 37 raise `KeyError` or `TypeError` where they would raise a general error.
+
+##### Effect
+
+An operation that the appliance answers with 204 ends in a Python error, also where the call takes 204 as a success.
+
+##### Evidence
+
+Code reading, and a run of every call with code 204 ([Measurements](#measurements)).
+The recordings show code 204 only for DELETE requests, such as a zvol delete, and every delete call reads it correctly ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/DELETE-doc#L4)).
+A snapshot create, one of the seven, answered 200, 400 or 500 in every run ([recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/volumes/+volumename+/snapshots/POST-doc#L4)).
+
+##### Found by
+
+Claude Opus 5.5 (`claude-opus-5-5`) gave a 204 reply an `error` field in its prototype of [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy) on 2026-12-17, without recording the fault.
+The [issue](../issues/jdssc-failed-reply-without-error-object.md) noted the missing field the same day.
+The model found the fault on 2026-12-21, in the runs of the option that [decision 8](#8-td_plugin_jdssc_rest_error_fields_defaulted_in_each_call) adopts, which leaves the field missing.
+
+##### Assigned to
+
+Not assigned: [question 10](#open-questions) decides whether stage 1 adds the field.
+
 ### Code segments
 [Code_segments](#code-segments)
 
 The first six segments show the core of each option, as a diff against the current code with ten lines of context.
 Each applies alone, and the 184 unit tests of jdssc pass with it.
-The last three are the diffs of the implementation items, the whole change of stages 1 and 2.
+The last four are the diffs of the implementation items, the whole change of stages 1 and 2, with three lines of context.
+Each applies after the one before it, and the 184 unit tests of jdssc pass after each.
 
 #### diff_plugin_jdssc_rest_error_object_completed_in_proxy
 
@@ -1156,12 +1377,13 @@ The change of `_general_error`, which the option also makes, is left out.
 #### diff_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call
 
 Diff of [aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call](#aopt_plugin_jdssc_rest_error_fields_read_with_defaults_in_each_call), an option of [Group 1](#group-1-reading-an-incomplete-error-object).
-The helper, and two of the about thirty places that read a field: `_general_error` and `create_snapshot`.
+The helper, and two of the 34 functions that read a field: `_general_error` and `create_snapshot`.
+The diffs of stage 1 hold the whole change.
 
 ```diff
 --- a/jdssc/jdssc/jovian_common/rest.py
 +++ b/jdssc/jdssc/jovian_common/rest.py
-@@ -105,28 +105,39 @@
+@@ -105,28 +105,40 @@
          self.dataset_exists_msg = (
              re.compile(r"^cannot create '.*': dataset already exists$"))
  
@@ -1176,12 +1398,13 @@ The helper, and two of the about thirty places that read a field: `_general_erro
 +    def _error_field(resp, key, default=None):
 +        """Return a field of the error object of a reply, or default.
 +
-+        A failed reply may carry no error object, or one without the field.
++        A failed reply may carry no error object, or one without the field,
++        or the field may be null.
 +        """
 +        error = resp.get('error')
-+        if not isinstance(error, dict):
++        if not isinstance(error, dict) or error.get(key) is None:
 +            return default
-+        return error.get(key, default)
++        return error[key]
 +
      def _general_error(self, url, resp):
          reason = "Request %s failure" % url
@@ -1204,7 +1427,7 @@ The helper, and two of the about thirty places that read a field: `_general_erro
          raise jexc.JDSSException(reason=reason)
  
      def get_active_host(self):
-@@ -1056,24 +1067,24 @@
+@@ -1056,24 +1068,24 @@
                   {'snap': jcom.idname(snapshot_name),
                    'vol': jcom.idname(volume_name)})
  
@@ -1314,13 +1537,42 @@ A class decorator wraps every public method of `JovianRESTAPI`.
 #### diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop
 
 Diff of [aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends), an option of [Group 2](#group-2-the-error-of-the-os-error-hook).
-The loop keeps the OS error and raises it after the last round.
-The hook's change, which reads the error object through `_error_fields` of Group 1, is left out.
+The loop keeps the OS error and the error of a reply that is not JSON, and raises them after the last round.
+The new exception class is in the diff, and the change of the hook is left out.
 
 ```diff
+--- a/jdssc/jdssc/jovian_common/exception.py
++++ b/jdssc/jdssc/jovian_common/exception.py
+@@ -294,16 +294,26 @@
+ 
+ class JDSSOSException(JDSSException):
+     """Storage internal system error"""
+ 
+     def __init__(self, res):
+         self.message = ("JDSS internal system error %(res)s." %
+                         {'res': res})
+         super().__init__(self.message)
+ 
+ 
++class JDSSResponseDecodeException(JDSSException):
++    """Storage answered with a reply that is not JSON"""
++
++    def __init__(self, request, reply):
++        self.message = ("JDSS REST request %(request)s got a reply that is "
++                        "not JSON: %(reply)r." % {'request': request,
++                                                  'reply': reply[:200]})
++        super().__init__(self.message)
++
++
+ class JDSSResourceExhausted(JDSSException):
+     """No space left on the device"""
+ 
+     def __init__(self):
+         self.message = "JDSS Not enoung free space."
+         super().__init__(self.message)
 --- a/jdssc/jdssc/jovian_common/rest_proxy.py
 +++ b/jdssc/jdssc/jovian_common/rest_proxy.py
-@@ -149,20 +149,21 @@
+@@ -149,20 +149,22 @@
          self.active_host = (self.active_host + 1) % len(self.hosts)
  
      def request(self, request_method, req, json_data=None, apiv=4):
@@ -1332,6 +1584,7 @@ The hook's change, which reads the error object through `_error_fields` of Group
          """
          out = None
 +        os_error = None
++        decode_error = None
          for i in range(self.request_send_cycle_attempts):
  
              for i in range(len(self.hosts)):
@@ -1342,7 +1595,10 @@ The hook's change, which reads the error object through `_error_fields` of Group
                      # LOG.debug("Sending %(t)s to %(addr)s data %(data)s",
                      #          {'t': request_method,
                      #           'addr': addr,
-@@ -187,20 +188,26 @@
+@@ -184,20 +186,28 @@
+                     # TODO: provide proper handling of ssl certificate error
+                     exit(1)
+ 
                  except requests.exceptions.ConnectionError as conerr:
                      LOG.debug("Connection error %(cerr)s", {'cerr': conerr})
                      self._next_host()
@@ -1350,15 +1606,17 @@ The hook's change, which reads the error object through `_error_fields` of Group
  
                  except json.JSONDecodeError as decodeerr:
                      LOG.debug("Decode error %(derr)s", {'derr': decodeerr})
-                     self._next_host()
-                     continue
- 
-+                except jexc.JDSSOSException as oserr:
-+                    LOG.debug("OS error %(oserr)s", {'oserr': oserr.message})
-+                    os_error = oserr
++                    decode_error = jexc.JDSSResponseDecodeException(
++                        req, decodeerr.doc)
 +                    self._next_host()
 +                    continue
 +
++                except jexc.JDSSOSException as oserr:
++                    LOG.debug("OS error %(oserr)s", {'oserr': oserr.message})
++                    os_error = oserr
+                     self._next_host()
+                     continue
+ 
                  except Exception as gerr:
                      LOG.debug("Request sending Error %(gerr)s",
                                {'gerr': str(gerr)})
@@ -1366,10 +1624,7 @@ The hook's change, which reads the error object through `_error_fields` of Group
                      continue
  
                  # LOG.debug("Geting %(data)s from %(t)s to %(addr)s",
-                 #          {'data': out, 't': request_method, 'addr': addr})
- 
-                 # JovianDSS under heavy load can answer a GET with a
-@@ -224,20 +231,22 @@
+@@ -224,20 +234,24 @@
                              LOG.debug("GET %(addr)s returned no data, "
                                        "retrying", {'addr': addr})
                              self._next_host()
@@ -1382,6 +1637,8 @@ The hook's change, which reads the error object through `_error_fields` of Group
                  time.sleep(self.request_send_cycle_delay)
 +        if os_error is not None:
 +            raise os_error
++        if decode_error is not None:
++            raise decode_error
          raise jexc.JDSSCommunicationFailure(self.hosts, req)
  
      def pool_request(self, request_method, req, json_data=None, apiv=4):
@@ -1504,75 +1761,561 @@ The session no longer registers the hook, and the hook itself goes.
          return self.hosts[self.active_host]
 ```
 
-#### diff_plugin_jdssc_rest_proxy_failed_reply_error_object_completed
+#### diff_plugin_jdssc_rest_error_field_reads_given_defaults
 
-Diff of [impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed](#impl_plugin_jdssc_rest_proxy_failed_reply_error_object_completed), stage 1.
-`_error_fields` gives a failed reply the three fields that the calls read.
-The diff applies to the current code.
-
-```diff
---- a/jdssc/jdssc/jovian_common/rest_proxy.py
-+++ b/jdssc/jdssc/jovian_common/rest_proxy.py
-@@ -62,6 +62,22 @@
- LOG = logging.getLogger(__name__)
- 
- 
-+def _error_fields(error):
-+    """Return the error object of a failed reply with the fields jdssc reads.
-+
-+    A failed reply may carry no error object, or one without `class`,
-+    `errno` or `message`. The REST calls read these fields directly, so
-+    give `class` and `message` an empty string and `errno` None where
-+    the reply has none.
-+    """
-+    fields = dict(error) if isinstance(error, dict) else {}
-+    for key in ('class', 'message'):
-+        if not isinstance(fields.get(key), str):
-+            fields[key] = ''
-+    fields.setdefault('errno', None)
-+    return fields
-+
-+
- class JovianDSSRESTProxy(object):
-     """Jovian REST API proxy"""
- 
-@@ -274,6 +290,7 @@
- 
-         ret['code'] = response_obj.status_code
-         if ret['code'] == 204:
-+            ret["error"] = None
-             ret["data"] = None
-             return ret
- 
-@@ -289,6 +306,9 @@
-         ret["error"] = data.get("error")
-         ret["data"] = data.get("data")
- 
-+        if ret['code'] >= 300:
-+            ret["error"] = _error_fields(ret["error"])
-+
-         return ret
- 
-     @staticmethod
-```
-
-#### diff_plugin_jdssc_rest_general_error_names_http_code
-
-Diff of [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1.
-`_general_error` builds its message from what the reply holds, and names the HTTP code.
+Diff of [impl_plugin_jdssc_rest_error_field_reads_given_defaults](#impl_plugin_jdssc_rest_error_field_reads_given_defaults), stage 1.
+`_error_field`, and the 108 rewritten lines of 33 calls; `_general_error` is in the next diff.
 The diff applies to the current code.
 
 ```diff
 --- a/jdssc/jdssc/jovian_common/rest.py
 +++ b/jdssc/jdssc/jovian_common/rest.py
-@@ -113,20 +113,15 @@
+@@ -112,6 +112,18 @@
+         self.message_vip_allowed_portals_not_supported = (
              re.compile((r"^Additional properties are not allowed \('vip_allowed_portals' was unexpected\)$")))
+ 
++    @staticmethod
++    def _error_field(resp, key, default=None):
++        """Return a field of the error object of a reply, or default.
++
++        A failed reply may carry no error object, or one without the field,
++        or the field may be null.
++        """
++        error = resp.get('error')
++        if not isinstance(error, dict) or error.get(key) is None:
++            return default
++        return error[key]
++
+     def _general_error(self, url, resp):
+         reason = "Request %s failure" % url
+         LOG.debug("error resp %s", resp)
+@@ -241,16 +253,16 @@
+             return
+ 
+         if "error" in resp and resp["error"] is not None:
+-            if "errno" in resp['error']:
+-                if resp["error"]["errno"] == str(5):
++            if self._error_field(resp, 'errno') is not None:
++                if self._error_field(resp, 'errno') == str(5):
+                     self._general_error(req, resp)
+-            if "message" in resp["error"]:
+-                if self.no_space_left.match(resp["error"]["message"]):
++            if self._error_field(resp, 'message') is not None:
++                if self.no_space_left.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceExhausted
+                 if self.resource_already_exists_msg.match(
+-                        resp["error"]["message"]):
++                        self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSVolumeExistsException(volume_name)
+-                if self.dataset_exists_msg.match(resp["error"]["message"]):
++                if self.dataset_exists_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSDatasetExistsException(volume_name)
+         self._general_error(req, resp)
+ 
+@@ -348,8 +360,8 @@
+             return resp['data']
+ 
+         if resp['error']:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(res=volume_name)
+ 
+         self._general_error(req, resp)
+@@ -377,17 +389,17 @@
+ 
+         if 'code' in resp and 'error' in resp:
+             if resp["code"] == 500 and resp["error"] is not None:
+-                if 'errno' in resp['error']:
+-                    if resp["error"]["errno"] == 1:
++                if self._error_field(resp, 'errno') is not None:
++                    if self._error_field(resp, 'errno') == 1:
+                         raise jexc.JDSSResourceNotFoundException(
+                             res=volume_name)
+-                    elif resp["error"]["errno"] == 13:
+-                        if 'class' in resp['error']:
++                    elif self._error_field(resp, 'errno') == 13:
++                        if self._error_field(resp, 'class') is not None:
+                             if self.class_cfg_parser_error.match(
+-                                    resp['error']['class']):
+-                                if 'message' in resp['error']:
++                                    self._error_field(resp, 'class', '')):
++                                if self._error_field(resp, 'message') is not None:
+                                     raise jexc.JDSSCfgParserException(
+-                                        resp['error']['message'])
++                                        self._error_field(resp, 'message'))
+                                 else:
+                                     raise jexc.JDSSCfgParserException(
+                                         "Unknown cfg error")
+@@ -427,7 +439,7 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"] is not None:
+-                if resp["error"]["errno"] == 1:
++                if self._error_field(resp, 'errno') == 1:
+                     raise jexc.JDSSResourceNotFoundException(
+                         res=volume_name)
+         self._general_error(req, resp)
+@@ -466,47 +478,47 @@
+ 
+         # Handle "does not exist" case
+         if resp["code"] == 500:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     LOG.debug("volume %s do not exists, delition success",
+                               volume_name)
+                     return
+ 
+         # Handle volume busy
+         if resp["code"] == 500 and resp["error"]:
+-            if 'message' in resp['error'] and \
+-               'class' in resp['error']:
++            if self._error_field(resp, 'message') is not None and \
++               self._error_field(resp, 'class') is not None:
+                 if (self.resource_has_clones_msg.match(
+-                        resp['error']['message']) and
++                        self._error_field(resp, 'message', '')) and
+                    (self.resource_has_clones_class.match(
+-                        resp['error']['class']) or
++                        self._error_field(resp, 'class', '')) or
+                    self.resource_has_clones2_class.match(
+-                        resp['error']['class']))):
++                        self._error_field(resp, 'class', '')))):
+                     LOG.warning("volume %s is busy", volume_name)
+                     raise jexc.JDSSResourceIsBusyException(res=volume_name)
+                 if (self.resource_has_snapshots_msg.match(
+-                        resp['error']['message']) and
++                        self._error_field(resp, 'message', '')) and
+                    self.zfs_cmd_error_class.match(
+-                        resp['error']['class'])):
++                        self._error_field(resp, 'class', ''))):
+                     LOG.warning("volume %s is busy", volume_name)
+                     raise jexc.JDSSResourceIsBusyException(res=volume_name)
+         if 'error' in resp and resp["error"] is not None:
+-            if 'message' in resp['error'] and \
+-               'class' in resp['error']:
++            if self._error_field(resp, 'message') is not None and \
++               self._error_field(resp, 'class') is not None:
+                 if (self.resource_has_clones_msg.match(
+-                        resp['error']['message']) and
++                        self._error_field(resp, 'message', '')) and
+                    (self.resource_has_clones_class.match(
+-                        resp['error']['class']) or
++                        self._error_field(resp, 'class', '')) or
+                    self.resource_has_clones2_class.match(
+-                        resp['error']['class']))):
++                        self._error_field(resp, 'class', '')))):
+                     LOG.warning("volume %s is busy", volume_name)
+                     raise jexc.JDSSResourceIsBusyException(res=volume_name)
+ 
+         if resp.get("code") == 500 and resp.get("error") is not None:
+-            if resp["error"].get("errno") == 13:
+-                if 'class' in resp["error"] and \
+-                        self.class_cfg_parser_error.match(resp["error"]["class"]):
+-                    msg = resp["error"].get("message", "Unknown cfg error")
++            if self._error_field(resp, "errno") == 13:
++                if self._error_field(resp, 'class') is not None and \
++                        self.class_cfg_parser_error.match(self._error_field(resp, 'class', '')):
++                    msg = self._error_field(resp, "message", "Unknown cfg error")
+                     raise jexc.JDSSCfgParserException(msg)
+ 
+         self._general_error(req, resp)
+@@ -585,9 +597,9 @@
+             raise jexc.JDSSResourceExistsException(res=target_name)
+ 
+         if 'error' in resp:
+-            if 'message' in resp['error']:
++            if self._error_field(resp, 'message') is not None:
+                 if self.message_vip_allowed_portals_not_supported.match(
+-                        resp['error']['message']):
++                        self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSOutdated("VIP Restriction")
+         self._general_error(req, resp)
+ 
+@@ -613,7 +625,7 @@
+ 
+         not_found_err = "opene.exceptions.ItemNotFoundError"
+         if (resp["code"] == 404) or \
+-                (resp["error"]["class"] == not_found_err):
++                (self._error_field(resp, 'class') == not_found_err):
+             raise jexc.JDSSResourceNotFoundException(res=target_name)
+ 
+         self._general_error(req, resp)
+@@ -990,16 +1002,16 @@
+             return resp["data"]
+ 
+         if resp["error"]:
+-            if ('class' in resp["error"] and
++            if (self._error_field(resp, 'class') is not None and
+                     self.class_item_conflict_error.match(
+-                        resp['error']['class']) and
+-                    'message' in resp["error"] and
++                        self._error_field(resp, 'class', '')) and
++                    self._error_field(resp, 'message') is not None and
+                     self.message_volume_already_used.match(
+-                        resp['error']['message'])):
++                        self._error_field(resp, 'message', ''))):
+                 raise jexc.JDSSResourceIsBusyException(lun_name)
+ 
+-        if "message" in resp["error"]:
+-            if self.no_space_left.match(resp["error"]["message"]):
++        if self._error_field(resp, 'message') is not None:
++            if self.no_space_left.match(self._error_field(resp, 'message', '')):
+                 raise jexc.JDSSResourceExhausted
+ 
+         if resp['code'] == 409:
+@@ -1063,10 +1075,10 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if resp["error"]["errno"] == 5:
++                if self._error_field(resp, 'errno') == 5:
+                     raise jexc.JDSSSnapshotExistsException(
+                         snapshot_name, volume_name)
+-                if resp["error"]["errno"] == 1:
++                if self._error_field(resp, 'errno') == 1:
+                     raise jexc.JDSSVolumeNotFoundException(
+                         volume=volume_name)
+ 
+@@ -1107,16 +1119,16 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if (resp["error"]["errno"] == 100 and
+-                        ('message' in resp["error"])):
+-                    if self.dataset_exists_msg.match(resp['error']['message']):
++                if (self._error_field(resp, 'errno') == 100 and
++                        (self._error_field(resp, 'message') is not None)):
++                    if self.dataset_exists_msg.match(self._error_field(resp, 'message', '')):
+                         raise jexc.JDSSVolumeExistsException(volume_name)
+-                if resp["error"]["errno"] == 1:
++                if self._error_field(resp, 'errno') == 1:
+                     raise jexc.JDSSResourceNotFoundException(
+                         res="%(vol)s@%(snap)s" % {'vol': original_vol_name,
+                                                   'snap': snapshot_name})
+-            if "message" in resp["error"]:
+-                if self.no_space_left.match(resp["error"]["message"]):
++            if self._error_field(resp, 'message') is not None:
++                if self.no_space_left.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceExhausted
+ 
+         self._general_error(req, resp)
+@@ -1168,11 +1180,11 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if resp["error"]["errno"] == 1000:
++                if self._error_field(resp, 'errno') == 1000:
+                     raise jexc.JDSSSnapshotIsBusyException(
+                         snapshot=snapshot_name)
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(snapshot_name)
+         self._general_error(req, resp)
+ 
+@@ -1189,8 +1201,8 @@
+             return resp["data"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(volume_name)
+ 
+         self._general_error(req, resp)
+@@ -1237,8 +1249,8 @@
+             return resp["data"]["entries"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(volume_name)
+ 
+         self._general_error(req, resp)
+@@ -1276,8 +1288,8 @@
+             return resp["data"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(volume_name)
+ 
+         self._general_error(req, resp)
+@@ -1344,8 +1356,8 @@
+             return resp["data"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(volume_name)
+ 
+         self._general_error(req, resp)
+@@ -1383,8 +1395,8 @@
+             return resp["data"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(volume_name)
+ 
+         self._general_error(req, resp)
+@@ -1479,11 +1491,11 @@
+             return resp["data"]["entries"]
+ 
+         if resp['error']:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(res=vname)
+-            if 'class' in resp['error']:
+-                if self.class_item_not_found_error.match(resp['error']['class']):
++            if self._error_field(resp, 'class') is not None:
++                if self.class_item_not_found_error.match(self._error_field(resp, 'class', '')):
+                     raise jexc.JDSSResourceNotFoundException(res=vname)
+ 
+         self._general_error(req, resp)
+@@ -1533,8 +1545,8 @@
+             return resp["data"]["entries"]
+ 
+         if resp['error']:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(res=vname)
+ 
+         self._general_error(req, resp)
+@@ -1609,8 +1621,8 @@
+         if not resp["error"] and resp["code"] == 200:
+             return resp["data"]
+ 
+-        if ("class" in resp['error'] and
+-                self.class_item_not_found_error.match(resp['error']['class'])):
++        if (self._error_field(resp, 'class') is not None and
++                self.class_item_not_found_error.match(self._error_field(resp, 'class', ''))):
+             raise jexc.JDSSResourceNotFoundException(res="pool %s" % self.pool)
+         self._general_error(req, resp)
+ 
+@@ -1640,7 +1652,7 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if resp["error"]["errno"] == 1:
++                if self._error_field(resp, 'errno') == 1:
+                     raise jexc.JDSSResourceNotFoundException(
+                         res="%(vol)s@%(snap)s" % {'vol': volume_name,
+                                                   'snap': snapshot_name})
+@@ -1683,8 +1695,8 @@
+         if not resp["error"] and resp["code"] == 200:
+             return resp['data']
+         if resp['error']:
+-            if 'message' in resp['error']:
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(res=nas_volume)
+         self._general_error(req, resp)
+ 
+@@ -1728,16 +1740,16 @@
+             return resp["data"]
+ 
+         if "error" in resp and resp["error"] is not None:
+-            if "message" in resp["error"]:
+-                if self.no_space_left.match(resp["error"]["message"]):
++            if self._error_field(resp, 'message') is not None:
++                if self.no_space_left.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceExhausted
+-                if self.dataset_exists_msg.match(resp["error"]["message"]):
++                if self.dataset_exists_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSVolumeExistsException(volume_name)
+                 if self.resource_already_exists_msg.match(
+-                        resp["error"]["message"]):
++                        self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSVolumeExistsException(volume_name)
+                 if self.message_dataset_do_not_exist.match(
+-                        resp['error']['message']):
++                        self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSPoolNotFoundException(self.pool)
+ 
+         self._general_error(req, resp)
+@@ -1765,7 +1777,7 @@
+ 
+         not_found_err = "opene.exceptions.ItemNotFoundError"
+         if (resp["code"] == 404) or \
+-                (resp["error"]["class"] == not_found_err):
++                (self._error_field(resp, 'class') == not_found_err):
+             raise jexc.JDSSResourceNotFoundException(res=volume_name)
+ 
+         self._general_error(req, resp)
+@@ -1782,7 +1794,7 @@
+ 
+         not_found_err = "opene.exceptions.ItemNotFoundError"
+         if (resp["code"] == 404) or \
+-                (resp["error"]["class"] == not_found_err):
++                (self._error_field(resp, 'class') == not_found_err):
+             raise jexc.JDSSResourceNotFoundException(res=share)
+ 
+         self._general_error(req, resp)
+@@ -1828,7 +1840,7 @@
+ 
+         if resp["code"] == 409:
+             if resp["error"]:
+-                if resp["error"].get("errno") == 1:
++                if self._error_field(resp, "errno") == 1:
+                     raise jexc.JDSSResourceExistsException(
+                         res=share_name)
+         if resp['code'] == 201:
+@@ -1845,10 +1857,10 @@
+ 
+         if resp['code'] == 204:
+             return
+-        if (('class' in resp.get('error', {})) and
+-                ('message' in resp.get('error', {}))):
+-            if (self.class_werkzeug_notfound.match(resp['error']['class']) and
+-                    self.message_share_not_exists_msg.match(resp['error']['message'])):
++        if ((self._error_field(resp, 'class') is not None) and
++                (self._error_field(resp, 'message') is not None)):
++            if (self.class_werkzeug_notfound.match(self._error_field(resp, 'class', '')) and
++                    self.message_share_not_exists_msg.match(self._error_field(resp, 'message', ''))):
+                 raise jexc.JDSSResourceNotFoundException(sharename)
+ 
+         self._general_error(req, resp)
+@@ -1878,10 +1890,10 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if resp["error"].get("errno") == 5:
++                if self._error_field(resp, "errno") == 5:
+                     raise jexc.JDSSSnapshotExistsException(
+                         snapshot_name, dataset_name)
+-                if resp["error"].get("errno") == 1:
++                if self._error_field(resp, "errno") == 1:
+                     raise jexc.JDSSResourceNotFoundException(
+                         res=dataset_name)
+ 
+@@ -1913,11 +1925,11 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if resp["error"].get("errno") == 1000:
++                if self._error_field(resp, "errno") == 1000:
+                     raise jexc.JDSSSnapshotIsBusyException(
+                         snapshot=snapshot_name)
+-            if 'message' in resp.get('error', {}):
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(snapshot_name)
+ 
+         self._general_error(req, resp)
+@@ -1945,8 +1957,8 @@
+             return resp["data"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp.get('error', {}):
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(dataset_name)
+ 
+         self._general_error(req, resp)
+@@ -1968,8 +1980,8 @@
+             return resp["data"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp.get('error', {}):
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(dataset_name)
+ 
+         self._general_error(req, resp)
+@@ -2013,17 +2025,17 @@
+ 
+         if resp["code"] == 500:
+             if resp["error"]:
+-                if 'message' in resp["error"]:
++                if self._error_field(resp, 'message') is not None:
+                     if self.dataset_exists_msg.match(
+-                            resp['error']['message']):
++                            self._error_field(resp, 'message', '')):
+                         raise jexc.JDSSResourceExistsException(clone_name)
+                     if self.resource_dne_msg.match(
+-                            resp['error']['message']):
++                            self._error_field(resp, 'message', '')):
+                         raise jexc.JDSSResourceNotFoundException(
+                             res="%(vol)s@%(snap)s" % {
+                                 'vol': dataset_name,
+                                 'snap': snapshot_name})
+-                    if self.no_space_left.match(resp["error"]["message"]):
++                    if self.no_space_left.match(self._error_field(resp, 'message', '')):
+                         raise jexc.JDSSResourceExhausted
+ 
+         self._general_error(req, resp)
+@@ -2063,13 +2075,13 @@
+             return
+ 
+         if resp["code"] == 500:
+-            if 'message' in resp.get('error', {}):
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(clone_name)
+-        if (('class' in resp.get('error', {})) and
+-                ('message' in resp.get('error', {}))):
+-            if (self.class_werkzeug_notfound.match(resp['error']['class']) and
+-                    self.message_clone_not_exists_msg.match(resp['error']['message'])):
++        if ((self._error_field(resp, 'class') is not None) and
++                (self._error_field(resp, 'message') is not None)):
++            if (self.class_werkzeug_notfound.match(self._error_field(resp, 'class', '')) and
++                    self.message_clone_not_exists_msg.match(self._error_field(resp, 'message', ''))):
+                 raise jexc.JDSSResourceNotFoundException(clone_name)
+         self._general_error(req, resp)
+ 
+@@ -2095,8 +2107,8 @@
+             return resp["data"]
+ 
+         if resp['code'] == 500:
+-            if 'message' in resp.get('error', {}):
+-                if self.resource_dne_msg.match(resp['error']['message']):
++            if self._error_field(resp, 'message') is not None:
++                if self.resource_dne_msg.match(self._error_field(resp, 'message', '')):
+                     raise jexc.JDSSResourceNotFoundException(
+                         "%(vol)s@%(snap)s" % {
+                             'vol': dataset_name,
+```
+
+#### diff_plugin_jdssc_rest_general_error_names_http_code
+
+Diff of [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code), stage 1.
+`_general_error` reads the reply through `_error_field`, and names the HTTP code.
+The diff applies after the one above.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/rest.py
++++ b/jdssc/jdssc/jovian_common/rest.py
+@@ -125,20 +125,15 @@
+         return error[key]
  
      def _general_error(self, url, resp):
 -        reason = "Request %s failure" % url
          LOG.debug("error resp %s", resp)
 -        if 'error' in resp:
-+        error = resp.get('error') or {}
  
 -            eclass = resp['error'].get('class', 'Unknown')
 -            code = resp['error'].get('code', 'Unknown')
@@ -1586,10 +2329,11 @@ The diff applies to the current code.
 -                                'message': msg})
 +        reason = _("Request to %(url)s failed with code: %(code)s "
 +                   "of type: %(eclass)s reason: %(message)s")
-+        reason = (reason % {'url': url,
-+                            'code': resp.get('code', 'Unknown'),
-+                            'eclass': error.get('class') or 'Unknown',
-+                            'message': error.get('message') or 'Unknown'})
++        reason = (reason % {
++            'url': url,
++            'code': resp.get('code', 'Unknown'),
++            'eclass': self._error_field(resp, 'class', 'Unknown'),
++            'message': self._error_field(resp, 'message', 'Unknown')})
          raise jexc.JDSSException(reason=reason)
  
      def get_active_host(self):
@@ -1598,13 +2342,13 @@ The diff applies to the current code.
 #### diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop_and_hook
 
 Diff of [impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends), stage 2.
-The loop keeps an OS error and raises it after the last round, and the hook reads a completed error object.
+The loop keeps an OS error and raises it after the last round, and the hook reads its fields with `get`.
 The diff applies after stage 1.
 
 ```diff
 --- a/jdssc/jdssc/jovian_common/rest_proxy.py
 +++ b/jdssc/jdssc/jovian_common/rest_proxy.py
-@@ -172,6 +172,7 @@
+@@ -156,6 +156,7 @@
          :param json_data: data
          """
          out = None
@@ -1612,7 +2356,7 @@ The diff applies after stage 1.
          for i in range(self.request_send_cycle_attempts):
  
              for i in range(len(self.hosts)):
-@@ -210,6 +211,12 @@
+@@ -194,6 +195,12 @@
                      self._next_host()
                      continue
  
@@ -1625,7 +2369,7 @@ The diff applies after stage 1.
                  except Exception as gerr:
                      LOG.debug("Request sending Error %(gerr)s",
                                {'gerr': str(gerr)})
-@@ -247,6 +254,8 @@
+@@ -231,6 +238,8 @@
              # Sleep between retry rounds; 0 retries without sleeping.
              if self.request_send_cycle_delay:
                  time.sleep(self.request_send_cycle_delay)
@@ -1634,7 +2378,7 @@ The diff applies after stage 1.
          raise jexc.JDSSCommunicationFailure(self.hosts, req)
  
      def pool_request(self, request_method, req, json_data=None, apiv=4):
-@@ -327,19 +336,13 @@
+@@ -307,19 +316,15 @@
          else:
              return
  
@@ -1651,16 +2395,74 @@ The diff applies after stage 1.
 -                              {'code': error["errno"],
 -                               'msg': error["message"]})
 -                    raise jexc.JDSSOSException(_(error["message"]))
-+        error = _error_fields(error)
-+        if error["class"] in ("opene.tools.scstadmin.ScstAdminError",
-+                              "exceptions.OSError"):
++        if not isinstance(error, dict):
++            return
++        if error.get("class") in ("opene.tools.scstadmin.ScstAdminError",
++                                  "exceptions.OSError"):
 +            LOG.debug("%(cls)s %(code)s %(msg)s",
-+                      {'cls': error["class"], 'code': error["errno"],
-+                       'msg': error["message"]})
-+            raise jexc.JDSSOSException(_(error["message"]))
++                      {'cls': error["class"], 'code': error.get("errno"),
++                       'msg': error.get("message")})
++            raise jexc.JDSSOSException(
++                _(error.get("message") or error["class"]))
  
      def get_active_host(self):
          """Return address of currently used host."""
+```
+
+#### diff_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends
+
+Diff of [impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends](#impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends), stage 2.
+The new exception class, and the loop that keeps the error of a reply that is not JSON and raises it after an OS error.
+The diff applies after the one above.
+
+```diff
+--- a/jdssc/jdssc/jovian_common/exception.py
++++ b/jdssc/jdssc/jovian_common/exception.py
+@@ -301,6 +301,16 @@
+         super().__init__(self.message)
+ 
+ 
++class JDSSResponseDecodeException(JDSSException):
++    """Storage answered with a reply that is not JSON"""
++
++    def __init__(self, request, reply):
++        self.message = ("JDSS REST request %(request)s got a reply that is "
++                        "not JSON: %(reply)r." % {'request': request,
++                                                  'reply': reply[:200]})
++        super().__init__(self.message)
++
++
+ class JDSSResourceExhausted(JDSSException):
+     """No space left on the device"""
+ 
+--- a/jdssc/jdssc/jovian_common/rest_proxy.py
++++ b/jdssc/jdssc/jovian_common/rest_proxy.py
+@@ -157,6 +157,7 @@
+         """
+         out = None
+         os_error = None
++        decode_error = None
+         for i in range(self.request_send_cycle_attempts):
+ 
+             for i in range(len(self.hosts)):
+@@ -192,6 +193,8 @@
+ 
+                 except json.JSONDecodeError as decodeerr:
+                     LOG.debug("Decode error %(derr)s", {'derr': decodeerr})
++                    decode_error = jexc.JDSSResponseDecodeException(
++                        req, decodeerr.doc)
+                     self._next_host()
+                     continue
+ 
+@@ -240,6 +243,8 @@
+                 time.sleep(self.request_send_cycle_delay)
+         if os_error is not None:
+             raise os_error
++        if decode_error is not None:
++            raise decode_error
+         raise jexc.JDSSCommunicationFailure(self.hosts, req)
+ 
+     def pool_request(self, request_method, req, json_data=None, apiv=4):
 ```
 
 ### Evidence
@@ -1671,7 +2473,7 @@ The diff applies after stage 1.
 | Source | What it is | Use |
 |---|---|---|
 | Code reading | `rest.py`, `rest_proxy.py`, the driver, the commands and the plugin at the current code | where each reply is read, and who handles the result |
-| Runs through the proxy | every REST call of the current code and of a prototype of stages 1 and 2, sent through the real proxy with a fake connection | which calls raise a Python error for each reply, and how often a request is sent |
+| Runs through the proxy | every REST call of the current code and of a prototype of stages 1 and 2, sent through the real proxy with a fake connection, with 3,759 replies each | which calls raise a Python error for each reply, and how often a request is sent |
 | API recordings | the REST replies of JovianDSS 1 and 2, recorded with hurl, at commit `d10f693` of jdss-rest-api-spec | which error objects the appliance sends, and which fields they lack |
 | Share comment fault report | the report of the fault on JovianDSS 2, in the same repository | the replies to share requests once the fault is present |
 | Issue on a failed reply without an error object | the first finding, with its effect on a disk delete of ADR 0011 | the effect on a disk delete |
@@ -1883,26 +2685,51 @@ This document treats error replies, and these are success replies ([Options cons
 ### Measurements
 [Measurements](#measurements)
 
-**Python errors among the 59 REST calls of `rest.py`, for each reply, at the current code and with a prototype of stages 1 and 2.**
+**Python errors among the 60 REST calls of `rest.py`, for each reply, at the current code and with a prototype of stages 1 and 2.**
 Each call was sent through the real proxy with a fake connection, to one host in two rounds.
+Earlier runs, on 2026-12-17, counted 59 calls.
 
 **Table 6 — Python errors among the REST calls, by reply** · `tbl_python_errors_by_reply`
 
 | Reply | Current code | Prototype |
 |---|---|---|
-| 500, `"error": null` | 56 | 0 |
-| 500, `"error": {}` | 4 | 0 |
-| 500, `class` and `message`, no `errno` | 5 | 0 |
-| 500, `message` and `url` only | 8 | 0 |
+| 500, `"error": null` | 57 | 0 |
+| 500, `"error": {}` | 5 | 0 |
+| 500, `class` and `message`, no `errno` | 6 | 0 |
+| 500, `message` and `url` only | 9 | 0 |
 | 401, `message` and `url` only | 3 | 0 |
-| 200, where the call expects 201 or 204 | 8 | 3 |
+| 500, `class`, `errno` and `message` null | 24 | 0 |
+| 200, where the call expects 201 or 204 | 8 | 0 |
+| 204 | 44 | 44 |
 | 500, class `opene.tools.scstadmin.ScstAdminError` | 0. Each call sent the request in both rounds and raised `JDSSCommunicationFailure` | 0. Each call sent the request in both rounds and raised `JDSSOSException` |
+| 502, an HTML page | 0. Each call sent the request five times in each round and raised `JDSSCommunicationFailure` | 0. The same sends, then `JDSSResponseDecodeException` |
 
-Six complete error objects used classes and `errno` values that the recordings show.
-For each of them, every call raised the same error with the prototype as with the current code.
-With `"error": {}`, `extend_lun` and `extend_nas_volume` raised `JDSSRESTException` with the prototype, and a general error with the current code. [Risk 5](#risks)
-Every other change was a Python error that became a jdssc error.
-The 184 unit tests of jdssc passed with the prototype.
+A second run sent every call 3,759 replies.
+They were codes 200, 201 and 204 with five kinds of data, and codes 400, 404, 409 and 500 with error objects.
+The error objects combine nine classes, eleven messages and seven `errno` values, with fields left out or null.
+Of the 229,299 cases, none that the current code reads without a Python error took another path or raised another type of error.
+The text changed in three ways only:
+- a general error names the HTTP code;
+- a null field reads "Unknown" in place of "None", in 146 cases;
+- a 204 reply that `create_lun` or `create_share` does not expect names its code in place of "Request ... failure", in 10 cases.
+
+Of the 2,226 Python errors of the current code, 1,983 became jdssc errors.
+The 243 left come from success replies.
+220 come from code 204, [bug_plugin_jdssc_rest_no_content_reply_without_error_field_raises_python_error](#bug_plugin_jdssc_rest_no_content_reply_without_error_field_raises_python_error).
+23 come from data that lacks what a call reads, or has another shape, which [kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error](#kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error) describes.
+Stage 2 changed no outcome for a reply with a JSON body.
+A prototype of [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy), run on 2026-12-17, raised `JDSSRESTException` in `extend_lun` and `extend_nas_volume` for `"error": {}`, where the current code raises a general error.
+A third run gave a 204 reply an `error` field of `None` as well ([question 10](#open-questions)).
+The 44 Python errors on code 204 became 9 returns and 35 jdssc errors, and no other outcome changed.
+
+**The request loop, with two hosts and two rounds.**
+`get_lun` was sent against scripted replies, and the prototype sent each request as often as the current code:
+- an OS error on every attempt, also without `errno`, 4 sends: `JDSSOSException` with the appliance's message, where the current code raises `JDSSCommunicationFailure`;
+- an HTML page with code 502, or a plain-text 401 other than `401 unauthorized`, on every attempt, 20 sends: `JDSSResponseDecodeException` with the start of the body;
+- an OS error from one host and an HTML page from the other, 12 sends: `JDSSOSException`;
+- an HTML page from one host and a refused connection from the other, 12 sends: `JDSSResponseDecodeException`;
+- a refused connection everywhere, 4 sends: `JDSSCommunicationFailure`, as in the current code;
+- an HTML page twice and then success, 3 sends: the call returns, as in the current code.
 
 **An OS error that passes on a later attempt.**
 The proxy was run alone, with replies of `ScstAdminError` first and 201 after.
@@ -1925,6 +2752,7 @@ A prototype of [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_
 | Request loop | the loop of the proxy that sends a request to each host, in rounds, until one answers. [rest_proxy.py:151–234](../../jdssc/jdssc/jovian_common/rest_proxy.py#L151-L234) |
 | OS error reply | a code-500 reply of class `opene.tools.scstadmin.ScstAdminError` or `exceptions.OSError` |
 | Share comment fault | the fault of JovianDSS 2 in which a share comment with a newline breaks every later share request |
+| Reply that is not JSON | a reply whose body `json.loads` cannot read, such as an HTML error page or plain text |
 
 ### What "compliant" means
 [What_compliant_means](#what-compliant-means)
@@ -1934,18 +2762,18 @@ A prototype of [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_
 | | |
 |---|---|
 | Requirement | every reply with a code from 300 up makes the REST call raise `JDSSException` or a subclass of it, whatever its error object holds |
-| Checked against | the runs through the proxy ([Measurements](#measurements)), and Testing steps 1 to 3 |
+| Checked against | the runs through the proxy ([Measurements](#measurements)), and Testing steps 1 to 3 and 12 |
 
 #### rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception
 
 | | |
 |---|---|
 | Requirement | a complete error object that a call recognises in the current code raises the same error after the change |
-| Checked against | the run with six complete error objects ([Measurements](#measurements)), and Testing step 4 |
+| Checked against | the run with 3,759 replies, in which no reply that the current code reads changed its path or the type of its error ([Measurements](#measurements)), and Testing steps 4 and 11 |
 
 #### rule_plugin_jdssc_rest_proxy_resends_as_today
 
 | | |
 |---|---|
-| Requirement | the proxy sends a request again in the same cases and as often as in the current code. When no attempt succeeds and the appliance answered with an OS error, the call raises `JDSSOSException` with the appliance's message |
-| Checked against | the runs with an `ScstAdminError` reply and with an OS error that passes on a later attempt ([Measurements](#measurements)), and Testing steps 5, 6 and 10 |
+| Requirement | the proxy sends a request again in the same cases and as often as in the current code. When no attempt succeeds and the appliance answered with an OS error, the call raises `JDSSOSException` with the appliance's message. When no attempt succeeds, no OS error came and a reply was not JSON, the call raises `JDSSResponseDecodeException` with the start of its body |
+| Checked against | the runs of the request loop ([Measurements](#measurements)), and Testing steps 5, 6, 10 and 12 |
