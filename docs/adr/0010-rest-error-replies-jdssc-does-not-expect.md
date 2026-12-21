@@ -29,7 +29,8 @@
 - [Risks](#risks)
 - [Affected_systems_and_files](#affected-systems-and-files)
 - [Testing](#testing)
-- [Relationship_to_other_designs](#relationship-to-other-designs)
+- [Related_documents](#related-documents)
+  - [Imported_names](#imported-names)
   - [Future_work_success_replies_without_the_expected_data](#future-work-success-replies-without-the-expected-data)
   - [Future_work_401_replies_in_plain_text](#future-work-401-replies-in-plain-text)
   - [Future_work_resends_of_an_OS_error_reply](#future-work-resends-of-an-os-error-reply)
@@ -386,7 +387,7 @@ The user.
 
 **References**
 
-[Relationship to other designs](#relationship-to-other-designs)
+[Related documents](#related-documents)
 
 #### 3 `td_plugin_jdssc_rest_os_error_reply_resends_kept`
 
@@ -516,6 +517,51 @@ The user.
 **References**
 
 [Bugs](#bugs), [Known issues out of scope](#known-issues-out-of-scope)
+
+#### 7 `td_adr_names_imported_per_record_in_place_of_registry`
+
+**Question**
+
+Where should a record keep the names it uses from other records, and what keeps a name unique?
+
+**Choices**
+
+- Keep the registry of names in pve-testing, where each record adds its names in the same change.
+- Let each record list the names it takes from other records, and check that no two records define the same name.
+
+**Decision**
+
+Each record lists the names it uses from other records under Imported names, below the number and the title of each record.
+A name is unique across the records: a check reads the name headings and the Supersedes aspects of every record under `docs/adr/`.
+An entry that replaces a name gives the old name in its aspect Supersedes.
+The section Relationship to other designs becomes Related documents.
+The registry of names keeps what it holds, and takes no new names.
+ADR 0009 is complete, and stays as it is.
+The spec changes with this document: [ADR.spec.md](./ADR.spec.md#related-documents).
+
+**Original decision**
+
+> what if every record in relation to other ard
+> had section with list of names they import from other adr with adr name and number specified?
+> in this case common register will not be needed
+>
+> by the way, relationship to other design
+> is it a good choice of words? sounds like there are romantic relations among documents =)
+
+The agent proposed the section name Related documents, a check of unique names across the records, and the aspect Supersedes.
+The user answered:
+
+> adr 0009 is complete
+> we do not touch old one
+> please update 0010 and @docs/adr/ADR.spec.md
+
+**Decided by**
+
+The user.
+
+**References**
+
+[Related documents](#related-documents), [Imported names](#imported-names), [ID sources](#id-sources)
 
 ## What changes
 [What_changes](#what-changes)
@@ -713,8 +759,8 @@ A handler that goes on after a jdssc error would also go on after replies that s
 
 These cases do not show how often either release sends a failed reply without an error object, or an OS error reply. [Evidence gaps](#evidence-gaps)
 
-## Relationship to other designs
-[Relationship_to_other_designs](#relationship-to-other-designs)
+## Related documents
+[Related_documents](#related-documents)
 
 - ADR 0011, on iSCSI targets left empty after a target prefix change, relies on this document.
   Its stage 1 sends the target delete of a disk delete through `_detach_target_volume`, which passes a Python error on.
@@ -725,7 +771,12 @@ These cases do not show how often either release sends a failed reply without an
 - The issue on a failed reply without an error object describes the first finding and its effect on ADR 0011. [Issue](../issues/jdssc-failed-reply-without-error-object.md)
 - Review finding F-16 brought the resend of a GET without data, which stage 1 keeps. [Review finding F-16](../issues/code-review-4e6281d.md#f-16-rest-failover-retry-window-cut-below-joviandss-vip-failover-time)
 - The recordings of the appliance's REST API hold the reply shapes. [jdss-rest-api-spec](https://github.com/open-e/jdss-rest-api-spec/tree/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical)
-- pve-testing registers this document's names and runs its lab steps. [pve-testing registry](https://github.com/open-e/pve-testing/blob/f259362/issues/README.md)
+- pve-testing runs this document's lab steps. Its registry of names holds this document's names as of 2026-12-18, and takes no more ([decision 7](#7-td_adr_names_imported_per_record_in_place_of_registry)). [pve-testing registry](https://github.com/open-e/pve-testing/blob/f259362/issues/README.md)
+
+### Imported names
+[Imported_names](#imported-names)
+
+This document uses no name of another record.
 
 ### Future work: success replies without the expected data
 [Future_work_success_replies_without_the_expected_data](#future-work-success-replies-without-the-expected-data)
@@ -762,6 +813,7 @@ A later record, with that evidence, decides whether the resends end or get a cou
 - 2026-12-18 — The user chose to keep the resends of an OS error reply. [Decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept)
 - 2026-12-18 — The user added the kind `kisoofs_` for known issues out of scope, and a fixed Appendix part for bugs. [Decision 5](#5-td_adr_known_issues_out_of_scope_kind_kisoofs)
 - 2026-12-18 — The user asked for findings in subsections, with diagrams where they help, and for the aspect Found by. [Decision 6](#6-td_adr_findings_described_in_subsections_with_found_by)
+- 2026-12-21 — The user replaced the registry of names with a list of imported names in each record, and renamed Relationship to other designs. [Decision 7](#7-td_adr_names_imported_per_record_in_place_of_registry)
 
 ## Appendix
 [Appendix](#appendix)
@@ -980,6 +1032,11 @@ Claude Opus 5.5 (`claude-opus-5-5`) found it again on 2026-12-17, in its scan of
 ##### Assigned to
 
 [impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#impl_plugin_jdssc_rest_proxy_os_error_raised_after_resends), stage 2.
+
+##### Supersedes
+
+`bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure`, which held this fault and the resends as one bug until 2026-12-18.
+This document fixes the error that the caller sees, and [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept) keeps the resends, so each got a name of its own.
 
 #### bug_plugin_jdssc_rest_unexpected_success_code_raises_python_error
 
@@ -1663,8 +1720,7 @@ The first two need recordings of the appliance under faults that no test has bro
 
 | Names and IDs | Meaning | Source |
 |---|---|---|
-| `bug_`, `kisoofs_`, `gap_`, `rule_`, `impl_` | Findings, known issues out of scope, evidence gaps, requirements and work items | [pve-testing registry](https://github.com/open-e/pve-testing/blob/f259362/issues/README.md) |
-| `aopt_`, `td_`, `tbl_`, question numbers | Options, decisions, tables and questions | This document |
+| `bug_`, `kisoofs_`, `gap_`, `rule_`, `impl_`, `aopt_`, `diff_`, `td_`, `tbl_`, question numbers | Findings, known issues out of scope, evidence gaps, requirements, work items, options, code segments, decisions, tables and questions | This document; no name comes from another record ([Imported names](#imported-names)) |
 | F-16 | Review finding on the REST retries | [Review of commit 4e6281d](../issues/code-review-4e6281d.md#f-16-rest-failover-retry-window-cut-below-joviandss-vip-failover-time) |
 | JovianDSS 1, JovianDSS 2 | The two appliance releases of the recordings, `jdss1/` and `jdss2/` there | [Recordings README](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/README.md?plain=1#L8-L9) |
 | 0010 | Number shared with the JWT authentication design | [Decision 1](#1-td_adr_record_number_0010_shared_with_jwt_design) |
@@ -1777,6 +1833,11 @@ Ending the resends would fail an operation whose OS error passes on a later atte
 
 [Future work: resends of an OS error reply](#future-work-resends-of-an-os-error-reply).
 
+##### Supersedes
+
+`bug_plugin_jdssc_rest_proxy_os_error_reply_sent_again_as_communication_failure`, until 2026-12-18.
+That bug also held the error that the caller sees, which [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure) now holds.
+
 #### kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error
 
 ##### Where
@@ -1814,6 +1875,10 @@ This document treats error replies, and these are success replies ([Options cons
 ##### Left to
 
 [Future work: success replies without the expected data](#future-work-success-replies-without-the-expected-data).
+
+##### Supersedes
+
+`bug_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error`, a bug until 2026-12-18, when this document left success replies out of scope.
 
 ### Measurements
 [Measurements](#measurements)

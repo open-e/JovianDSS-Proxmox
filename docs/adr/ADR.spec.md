@@ -651,9 +651,11 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 
 - name: rule_adr_names_name_is_link_or_code_font
   rule: |
-    A name is a link, `[name](#name)`, wherever it is mentioned; a name
-    that has no heading in the record is written in code font without a
-    link.
+    A name is a link, `[name](#name)`, wherever it is mentioned. A name of
+    another record links to its heading there,
+    `[name](NNNN-<slug>.md#name)`, and is listed under Imported names. A
+    name that has no heading in any record is written in code font without
+    a link.
   desc: |
     a link is checked, every linked name has a heading, and code font
     marks a name that is described only in a review or the tracker.
@@ -669,20 +671,42 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
   wrong: |
     "`bug_a` to `bug_b`".
 
-- name: rule_adr_names_registry_maps_old_ids_and_registers_names
+- name: rule_adr_names_unique_across_records
   rule: |
-    The older letter-and-number IDs live on in the reviews and in the
-    tracker; the map between them and the names is the registry of names,
-    which is also where a new name is registered.
+    A name is unique across the records of the project: no two records
+    define it, and a name that an entry supersedes is never used again.
+    A new name is checked against the name headings and the Supersedes
+    aspects of every record under `docs/adr/`.
   desc: |
-    the reviews are not rewritten, and one registry keeps a name unique
-    across documents.
+    a name cited in a test plan, an issue or a commit message leads to one
+    heading, which a search of `docs/adr/` finds; no list outside the
+    records is kept in step with them.
+  supersedes: |
+    `rule_adr_names_registry_maps_old_ids_and_registers_names`, which kept
+    the names of every record in a registry of names, until 2026-12-21.
+  exception: |
+    until 2026-12-21 the records registered their names in the registry
+    of names, the folder `issues/` of pve-testing. The registry keeps what
+    it holds and takes no new names, and a new name is checked against it
+    as well. A record written before that day keeps its registry rows
+    and its section Relationship to other designs until it is revised.
+
+- name: rule_adr_names_imported_by_list_in_record
+  rule: |
+    A record that uses a name of another record lists it under Imported
+    names, in Related documents, below the number and the title of the
+    record that defines it. The older letter-and-number IDs that a record
+    cites are mapped in its ID sources table, and a finding's Found by
+    aspect gives the ID it had in its review.
+  desc: |
+    the reviews are not rewritten; what a record takes from others stands
+    in one place, and a check finds each imported name in its record.
 
 - name: rule_adr_names_name_never_changed_once_referenced
   rule: |
     A name is chosen once and never changed after it is referenced; a
-    changed understanding gets a new name, and the old one is marked
-    superseded.
+    changed understanding gets a new name, and the entry with the new name
+    gives the old one in its Supersedes aspect.
   desc: a name is cited from documents that are not rewritten.
   wrong: a rename to a better slug.
   exception: |
@@ -790,15 +814,16 @@ for every kind:
 - A name has lower-case letters, digits and underscores only, so that it is
   its own anchor.
 - A name is chosen once and never changed after it is referenced. A changed
-  understanding gets a new name, and the registry marks the old one
-  superseded.
+  understanding gets a new name, and the entry with the new name gives the
+  old one in its Supersedes aspect.
 - A name is a link to its heading wherever it is mentioned. A name without a
   heading in the record is written in code font, without a link.
 - Names have no order. A record lists them, or names their group, and never
   gives a range of names.
-- Every name is registered in the registry of names, which also maps the older
-  letter-and-number IDs to names
-  ([Maintaining a record](#maintaining-a-record)).
+- A name is unique across the records: no two records define it, and a
+  superseded name is not used again.
+- A name of another record is listed under Imported names, below the record
+  that defines it ([Related documents](#related-documents)).
 
 | Kind | Names | Heading |
 |---|---|---|
@@ -834,7 +859,7 @@ refers to it by its name.
 
 Under its heading, a finding is described in subsections, one `#####` heading
 per aspect, in this order: Where, What happens, Effect, Evidence, Found by and
-Assigned to. Where gives the file, line and function, or the call, as a list
+Assigned to, then Supersedes where the entry replaces a name. Where gives the file, line and function, or the call, as a list
 when there are several. What happens gives the fault, in the present tense.
 Effect says what a user or a caller sees, where that is not plain from the
 fault. Evidence names what shows the fault: a recording, a live run, a code
@@ -866,6 +891,12 @@ does not name who found it, the aspect says so. Where several found the fault,
 it names the first, then those who found more of it. Found by stays when a
 finding becomes a known issue. Evidence says what shows the fault; Found by
 says where the knowledge of it comes from.
+
+Supersedes gives, in code font, the name that the entry replaces, with the
+date and why the understanding changed. A name that two entries replace
+together stands in both. The superseded name is written nowhere else in the
+record, and no record uses it again
+([Names, not IDs](#names-not-ids)).
 
 Assigned to links the implementation item, stage or commit of the record that
 takes the finding. While a question of the record still decides whether the
@@ -953,7 +984,8 @@ the issue is known and left, not overlooked.
 Each known issue out of scope has a `####` heading in the Appendix, under
 Known issues out of scope. Under it stand the aspects of a finding, each under
 a `#####` heading, with Why out of scope and Left to in place of Assigned to:
-Where, What happens, Effect, Evidence, Found by, Why out of scope and Left to.
+Where, What happens, Effect, Evidence, Found by, Why out of scope and Left to,
+then Supersedes where the issue replaces a name.
 Why out of scope gives the reason, and links the decision, question or option
 that leaves the issue.
 Left to names who takes it: a Future work subsection of the record, another
@@ -964,7 +996,7 @@ common.
 An issue becomes a known issue out of scope only through a decision. While a
 question still decides it, it stays a finding whose Assigned to aspect names
 the question. Once the record decides not to address it, it gets a `kisoofs_`
-name, and the registry marks the finding's name superseded. A known issue that
+name, whose Supersedes aspect gives the finding's name. A known issue that
 the record later takes becomes a finding again, under a new name, in the same
 way.
 
@@ -1019,6 +1051,10 @@ This document treats error replies, and these are success replies ([Options cons
 ##### Left to
 
 [Future work: success replies without the expected data](#future-work-success-replies-without-the-expected-data).
+
+##### Supersedes
+
+`bug_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error`, a bug until 2026-12-18, when this document left success replies out of scope.
 ```
 
 ### `gap_`
@@ -1153,9 +1189,7 @@ and a reviewer can tell when it is done.
 
 Each item has a `####` heading in What changes. It stands under its stage, or
 under the commit that has to come before stage 1. The stages give the commits
-in order. The record's `impl_` headings are the `impl_` names in the
-registry's list of implementation items
-([Maintaining a record](#maintaining-a-record)).
+in order.
 
 It opens with a sentence in bold that gives the change in the imperative mood.
 Then it says why, how, and what must hold once it is done.
@@ -1225,9 +1259,6 @@ The diff of an option shows the core of the change, with ten lines of context
 above and below, so that a reader can compare the options. It applies alone
 to the current code. The diff of an implementation item holds the item's
 whole change.
-
-Like the names of `aopt_`, `td_` and `tbl_`, a `diff_` name belongs to its
-record, and the registry does not hold it.
 
 The rules behind this are under [Names, not IDs](#names-not-ids) and
 [Appendix](#appendix).
@@ -1385,12 +1416,15 @@ before a review, and frozen once Accepted.
     mapping lists what the common changes touch.
   mapping:
     a new finding: |
-      a name, a heading in the Appendix, a row in the registry, and links
-      from where it matters
+      a name that no record under `docs/adr/` holds, a heading in the
+      Appendix, and links from where it matters
     a finding the record decides not to address: |
-      a `kisoofs_` name with a heading under Known issues out of scope, the
-      finding's heading removed, its registry row marked superseded, and
-      every link to it changed
+      a `kisoofs_` name with a heading under Known issues out of scope and
+      the finding's name in its Supersedes aspect, the finding's heading
+      removed, and every link to it changed
+    a name of another record used: |
+      its line under Imported names, below that record, and a link to its
+      heading there
     a new question: |
       the next number; when decided, it moves to Tactical decisions with
       its number kept
@@ -1435,11 +1469,14 @@ before a review, and frozen once Accepted.
       - a question keeps its number when it moves to Tactical decisions.
     names: |
       - every name is unique, and every linked name has a heading;
-      - every name is registered in the registry;
-      - the `impl_` headings of the record are the `impl_` names in the
-        registry's list of implementation items;
-      - no name that the registry marks superseded is written in the
-        record;
+      - no other record under `docs/adr/` has a heading with a name that
+        the record defines, or gives it in a Supersedes aspect, and the
+        registry of names, closed on 2026-12-21, does not hold it;
+      - every name of another record is listed under Imported names, each
+        listed name is a heading of the record it stands below, and the
+        text uses it;
+      - a superseded name is written only in the Supersedes aspect of the
+        entry that replaces it;
       - no letter-and-number ID remains outside the ID sources table and
         the citations of other documents' numbering.
     wording: |
@@ -1909,16 +1946,31 @@ It indexes the decisions and does not restate their arguments.
     and carries lab details.
 ```
 
-### Relationship to other designs
+### Related documents
 
-- **The Relationship to other designs section says what stands next to the
-  record: what it depends on, replaces or prepares, and what it leaves to a
-  later record. The designs, records and repositories the record touches
+- **The Related documents section says what stands next to the record:
+  what it depends on, replaces or prepares, and what it leaves to a later
+  record. The designs, records, issues and repositories the record touches
   are listed one line each, with the link.**
   - **Answers:** "what else do I have to read, and where is what this
     leaves out?"
   - **Why:** a record draws a border around one problem. Here a reader
     looking for something beyond the border is sent on.
+  - **Not:** "Relationship to other designs", the name of the section in
+    the records written before 2026-12-21, which keep it until they are
+    revised.
+- **Its subsection Imported names lists the names that the record uses from
+  other records. The names stand below the number and the title of the
+  record that defines them, each a link to its heading there. A record that
+  uses no such name says so in one sentence.**
+  - **Answers:** "which names here belong to another record, and where are
+    they described?"
+  - **Why:** a record holds its own names under its own headings. What it
+    takes from others stands in one place, and a check finds each imported
+    name in its record, without a registry
+    ([Names, not IDs](#names-not-ids)).
+  - **Not:** a name of the record itself; a description of the name, which
+    stays in its record.
 - **Each thing deliberately left to a later record has a Future work
   subsection, with what is already known about it.**
   - **Why:** what was learned on the way but belongs to the next record is
@@ -2121,7 +2173,8 @@ It indexes the decisions and does not restate their arguments.
 - [Risks](#risks)
 - [Affected_systems_and_files](#affected-systems-and-files)
 - [Testing](#testing)
-- [Relationship_to_other_designs](#relationship-to-other-designs)
+- [Related_documents](#related-documents)
+  - [Imported_names](#imported-names)
   - [Future_work_<slug>](#future-work-<slug>)
 - [Advice](#advice)
 - [Appendix](#appendix)
@@ -2340,10 +2393,18 @@ Re-evaluate when ...
    in one place alone. One sentence for a simple case, the sequence and the
    timing for a scenario.>
 
-## Relationship to other designs
-[Relationship_to_other_designs](#relationship-to-other-designs)
+## Related documents
+[Related_documents](#related-documents)
 
 - ...
+
+### Imported names
+[Imported_names](#imported-names)
+
+- ADR <NNNN>, [<title>](<NNNN>-<slug>.md):
+  - [<kind>_<area>_<slug>](<NNNN>-<slug>.md#<kind>_<area>_<slug>)
+
+<or: "This document uses no name of another record.">
 
 ### Future work: <slug>
 [Future_work_<slug>](#future-work-<slug>)
@@ -2392,6 +2453,11 @@ method and the document that records it>
 ##### Assigned to
 
 <impl item, stage or commit; "not assigned: question n decides it">
+
+##### Supersedes
+
+<only where the entry replaces a name: the old name in code font; when and
+why the understanding changed>
 
 ### Code segments
 [Code_segments](#code-segments)
@@ -2496,6 +2562,10 @@ later record, or removed>
 
 <a Future work subsection, record, design, issue file or tracker entry;
 "nobody: <reason>">
+
+##### Supersedes
+
+<as for a finding>
 
 ### Measurements
 [Measurements](#measurements)
