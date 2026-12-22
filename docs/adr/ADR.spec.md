@@ -415,6 +415,9 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
     dates belong to Metadata and Advice, where a reader looks for them.
   wrong: |
     "on the day the evidence came in we decided" in Context.
+  exception: |
+    the aspects Found by and Supersedes, which say when a fault was found
+    and when a name was replaced.
 
 - name: rule_adr_text_mood_imperative_conditional_present
   rule: |
@@ -506,9 +509,9 @@ A mapping holds definitions; a rule stated inside a definition has no `desc` of 
 - name: rule_adr_names_entries_named_not_numbered
   rule: |
     Findings, known issues out of scope, gaps, compliance rules,
-    architectural options, implementation items and tactical decisions are
-    named `<kind>_<area>_<slug>`, not numbered. A tactical decision also
-    keeps the number of its question.
+    architectural options, implementation items, code segments and tactical
+    decisions are named `<kind>_<area>_<slug>`, not numbered. A tactical
+    decision also keeps the number of its question.
   desc: |
     a human reader has to keep track of what is referenced. A name says
     what the thing is; a letter and a number say nothing, are hard to
@@ -816,8 +819,8 @@ for every kind:
 - A name is chosen once and never changed after it is referenced. A changed
   understanding gets a new name, and the entry with the new name gives the
   old one in its Supersedes aspect.
-- A name is a link to its heading wherever it is mentioned. A name without a
-  heading in the record is written in code font, without a link.
+- A name is a link to its heading wherever it is mentioned. A name that has
+  no heading in any record is written in code font, without a link.
 - Names have no order. A record lists them, or names their group, and never
   gives a range of names.
 - A name is unique across the records: no two records define it, and a
@@ -1203,6 +1206,13 @@ An item names the findings it closes and the rules it meets. Each of those
 findings names the item in its Assigned to aspect. A Testing step may name the
 item it comes from.
 
+A finding whose case the work of a stage already covers becomes an
+implementation item of that stage, after the items that cover it. Such an item
+says what must hold, and may add no code of its own. It gives the finding's
+name under a `##### Supersedes` heading at its end, as a finding gives the
+name it replaces
+([Findings](#findings-bug_-crash_-dataloss_-and-security_)).
+
 The rules behind this are under [Names, not IDs](#names-not-ids),
 [What changes](#what-changes), [Appendix](#appendix) and
 [Skeleton](#skeleton).
@@ -1422,6 +1432,10 @@ before a review, and frozen once Accepted.
       a `kisoofs_` name with a heading under Known issues out of scope and
       the finding's name in its Supersedes aspect, the finding's heading
       removed, and every link to it changed
+    a finding whose case the work of a stage already covers: |
+      an `impl_` name with a heading in that stage, after the items that
+      cover it, and the finding's name in its Supersedes aspect, the
+      finding's heading removed, and every link to it changed
     a name of another record used: |
       its line under Imported names, below that record, and a link to its
       heading there
@@ -1471,7 +1485,8 @@ before a review, and frozen once Accepted.
       - every name is unique, and every linked name has a heading;
       - no other record under `docs/adr/` has a heading with a name that
         the record defines, or gives it in a Supersedes aspect, and the
-        registry of names, closed on 2026-12-21, does not hold it;
+        registry of names, closed on 2026-12-21, does not hold it for
+        another record;
       - every name of another record is listed under Imported names, each
         listed name is a heading of the record it stands below, and the
         text uses it;
@@ -2079,8 +2094,8 @@ It indexes the decisions and does not restate their arguments.
 
   | Entry | Aspects, in order |
   |---|---|
-  | finding (`bug`, `crash`, `dataloss`, `security`) | **Where**: the file, line and function, or the call; a list when there are several. **What happens**: the fault, in the present tense. **Effect**: what a user or a caller sees, where that is not plain from the fault. **Evidence**: a recording, a live run, a code reading, another document's finding. **Found by**: see below. **Assigned to**: see below |
-  | known issue out of scope (`kisoofs`) | **Where**, **What happens**, **Effect**, **Evidence** and **Found by**: as for a finding. **Why out of scope**: the reason, with a link to the decision, question or option that leaves it. **Left to**: the Future work subsection, record, design, issue file or tracker entry that takes it, or "nobody" with the reason |
+  | finding (`bug`, `crash`, `dataloss`, `security`) | **Where**: the file, line and function, or the call; a list when there are several. **What happens**: the fault, in the present tense. **Effect**: what a user or a caller sees, where that is not plain from the fault. **Evidence**: a recording, a live run, a code reading, another document's finding. **Found by**: see below. **Assigned to**: see below. **Supersedes**, only where the entry replaces a name: the old name in code font, with the date and why the understanding changed |
+  | known issue out of scope (`kisoofs`) | **Where**, **What happens**, **Effect**, **Evidence** and **Found by**: as for a finding. **Why out of scope**: the reason, with a link to the decision, question or option that leaves it. **Left to**: the Future work subsection, record, design, issue file or tracker entry that takes it, or "nobody" with the reason. **Supersedes**: as for a finding |
 
   - **Example:** a part may name the fault's parts in its own words, as
     `######` headings under What happens, the same in every entry of that
@@ -2353,6 +2368,11 @@ why it comes first>
 
 **<Title>.** <the change, in the imperative mood; why; how; what must hold
 once it is done; a link to its diff, where it has one>
+
+##### Supersedes
+
+<only where the item takes the place of a finding: the old name in code font;
+when and why the understanding changed>
 
 ## Consequences
 [Consequences](#consequences)
