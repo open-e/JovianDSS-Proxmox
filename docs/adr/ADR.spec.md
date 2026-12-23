@@ -2536,6 +2536,11 @@ later record, or removed>
 ### Evidence
 [Evidence](#evidence)
 
+<in a record whose findings carry an Evidence aspect, this heading is not the
+first with its text: its anchor is `#evidence-<n>`, where n is the number of
+Evidence aspects above it, and the Table of Contents and the line above link
+that anchor>
+
 ### Evidence gaps
 [Evidence_gaps](#evidence-gaps)
 
