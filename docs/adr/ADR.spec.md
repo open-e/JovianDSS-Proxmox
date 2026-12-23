@@ -1039,8 +1039,12 @@ A success reply of another shape ends in a Python error.
 
 ##### Evidence
 
-Code reading, and a run with `"data": {}` ([Measurements](#measurements)).
-No recording shows such a reply.
+A synthetic 200 reply with an empty object in `data` produced `KeyError` when a call read a missing key. [Measurements](#measurements)
+Both appliance releases returned another shape for the target list, with an array as the value of `data`. [JovianDSS 1](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/san/iscsi/targets/GET-doc#L9-L12), [JovianDSS 2](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss2/v4/d/pools/+poolname+/san/iscsi/targets/GET-doc#L7-L9)
+On JovianDSS 1 no query key changed that, `page` and `per_page` included.
+`get_targets_page` cannot read `entries` of an array, and raises `TypeError` for it.
+Its only caller is `_list_targets`, which the driver does not use. [driver.py:1674–1696](../../jdssc/jdssc/jovian_common/driver.py#L1674-L1696), [driver.py:1698–1702](../../jdssc/jdssc/jovian_common/driver.py#L1698-L1702)
+For the other six calls, no recording shows such a reply.
 
 ##### Found by
 

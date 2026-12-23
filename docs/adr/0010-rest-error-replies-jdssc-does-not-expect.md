@@ -80,12 +80,13 @@ Proposed
 [Problem_statement](#problem-statement)
 
 jdssc reads a failed REST reply as if its error object always held the fields `class`, `errno` and `message`.
-A reply without the object, or without one of these fields, raises a Python error in place of a jdssc error.
+Some REST calls raise a Python error when the object or one of these fields is missing.
 That error passes the handlers of the driver and the commands, which catch jdssc errors, and jdssc ends with a traceback and status 1.
 The proxy mishandles two more kinds of reply.
 It recognises an OS error of the appliance, but sends the request again and in the end reports a communication failure.
 A reply whose body is not JSON ends the same way, and what it said is lost.
-jdssc has to turn every error reply into a jdssc error that carries what the appliance said, so that its handlers apply.
+When a REST call must report a failure, its caller needs a jdssc error carrying the available appliance message.
+Some calls already handle specific failure replies as normal results.
 
 ## Context
 [Context](#context)
@@ -99,8 +100,8 @@ The error object is `None` when the body has none, and a reply with code 204 has
 A body that is not JSON is sent up to five times to a host. [rest_proxy.py:252–263](../../jdssc/jdssc/jovian_common/rest_proxy.py#L252-L263)
 Once every host and round is spent, it ends as a communication failure. [rest_proxy.py:192–195](../../jdssc/jdssc/jovian_common/rest_proxy.py#L192-L195), [rest_proxy.py:234](../../jdssc/jdssc/jovian_common/rest_proxy.py#L234)
 A call compares the error object with the replies it recognises, such as a missing resource or a busy dataset.
-Each recognised reply raises its own jdssc error, a subclass of `JDSSException`.
-Any other reply goes to `_general_error`, which raises a plain `JDSSException` with the request and the appliance's message. [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130)
+A recognised failure can raise a specific jdssc error, return `False` from an existence check, or complete an idempotent delete when the volume is already absent. [rest.py:467–473](../../jdssc/jdssc/jovian_common/rest.py#L467-L473)
+Calls that fall through to `_general_error` get a `JDSSException` when it can read the reply. [rest.py:115–130](../../jdssc/jdssc/jovian_common/rest.py#L115-L130)
 
 **The driver, the commands and the plugin act on jdssc errors only.**
 `_delete_volume` logs a failed detach as a warning and goes on to delete the zvol. [driver.py:427–432](../../jdssc/jdssc/jovian_common/driver.py#L427-L432)
@@ -120,7 +121,8 @@ flowchart TD
     L -->|"every host and round spent"| CF["JDSSCommunicationFailure"]
     S --> R["_send returns code, error and data"]
     R --> F["The call reads fields of the error object"]
-    F -->|"every field it reads is there"| J["jdssc error"]
+    F -->|"recognised normal result"| N["Return to caller"]
+    F -->|"recognised error or general error"| J["jdssc error"]
     F -->|"a field is missing"| P["Python error: AttributeError, TypeError or KeyError"]
     J --> H["Handlers of the driver, the commands and the plugin"]
     P --> M["main of jdssc: traceback and status 1"]
@@ -203,9 +205,9 @@ The JWT authentication design keeps Basic login for JovianDSS 1 and brings token
 ### Key observations
 [Key_observations](#key-observations)
 
-1. **Every Python error comes from a field that the reply lacks.**
-   The calls read three fields of the error object: `class`, `errno` and `message`.
-2. **Incomplete error objects are recorded, and the calls read complete ones correctly.**
+1. **Missing fields cause Python errors in the calls in Table 1.**
+   A field of the wrong type can also raise a Python error. [Question 19](#open-questions)
+2. **The recordings show incomplete error objects.**
    The incomplete ones come from inputs that jdssc does not send, or from JovianDSS 2.
 3. **One place sees every reply before a call reads it.**
    The proxy's `_send` builds the reply that all 60 calls read.
@@ -227,7 +229,8 @@ The user put priority 1 first in [decision 4](#4-td_plugin_jdssc_rest_error_hand
 1. **No regression and no new bug.**
    What works today keeps working, and the change brings no failure of its own.
 2. **Every error reply ends in a jdssc error that names the request, the code and what the appliance said.**
-   Only then do the driver, the commands and the plugin act on it.
+   This goal applies where the REST call reports failure.
+   Existence checks and idempotent deletes keep their recognised normal results.
 3. **A reply that jdssc recognises today keeps the error it raises today.**
    The handlers and the plugin's text matches depend on these errors.
 4. **jdssc's own programming errors stay visible as such.**
@@ -344,20 +347,23 @@ The jdssc error would not say that the appliance had an OS error (priority 2).
 Keep the resends of an OS error reply, and raise the OS error once every round is spent, [aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends](#aopt_plugin_jdssc_rest_proxy_os_error_raised_after_resends).
 Keep the resends of a reply whose body is not JSON as well, and raise an error that quotes the body, unless an OS error came.
 The change stays in `rest.py`, in the request loop and the hook of `rest_proxy.py`, and in one new exception class.
-jdssc sends the same requests as often as today.
+The proxy sends each request as often as today.
 `attach_target_vol` takes code 200 as a success as well as 201, since the specification documents 200.
 A success reply without its data is left to a later record.**
 
 Rationale: a reply that a call reads today takes the same path, so recognised replies keep their errors (priorities 1, 3).
 Keeping the resends keeps every operation that passes today (priority 1).
-Every error reply then ends in a jdssc error with the appliance's message, or with the start of a body that is not JSON (priority 2).
-Each call reads its reply safely on its own, also when a unit test hands it the reply (priority 2).
+The defaults let the REST calls report failures with missing fields through their existing jdssc errors, including when a unit test supplies the reply directly (priority 2).
 Unlike a conversion of every Python error, the defaults leave jdssc's own faults visible as Python errors (priority 4).
 The price: 108 edited lines in 33 calls, each of which could bring a bug of its own (priorities 1, 5). [Risk 6](#risks)
 A call added later can read a field directly again, and nothing in the code stops it (priority 2). [Risk 3](#risks)
 An OS error or a reply that is not JSON in every round ends in another error, which a few handlers treat apart (priority 1). [Risk 1](#risks)
 Either still costs at least 51 seconds and repeated creates before the caller sees it.
-Taking 200 for a target attach keeps attaches working on a release that follows its specification (priority 1).
+Taking 200 for a target attach keeps attaches working on a release that follows its specification and answers with a JSON body (priority 1).
+Three points stay without a guard, each with an open question.
+A handler of the driver that goes on after a jdssc error can send further requests, or report success, after a reply that stops jdssc today. [Question 13](#open-questions)
+A reply that is not JSON is lost when a connection failure follows it within the same send. [Question 14](#open-questions)
+An attach answered 200 with an empty body still fails. [Question 15](#open-questions)
 A reader who wants one change in the proxy for every call would choose [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy), at the cost of a changed error in the two extend calls.
 A reader who puts a fast, single attempt above priority 1 would choose [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop](#aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop).
 
@@ -372,12 +378,13 @@ A reader who puts a fast, single attempt above priority 1 would choose [aopt_plu
 ### Open questions
 [Open_questions](#open-questions)
 
-The questions below come from the consistency review of this document and the spec, and each names the finding that raised it. [Consistency review](../issues/code-review-adr-0010-and-adr-spec-consistency.md)
+Questions 12 to 18 come from the consistency review of this document and the spec, and each names the finding that raised it. [Consistency review](../issues/code-review-adr-0010-and-adr-spec-consistency.md)
+Question 19 comes from a later run of the prototype. [Verification](../issues/adr-0010-rest-exception-handling-review.md#verification-against-914d727)
 
 - **12. Does a fault need a documented or a recorded reply to be a bug of this document?**
   [Decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is) lists no finding for a 204 reply, since no request of its calls is recorded with that code.
   [impl_plugin_jdssc_rest_unexpected_success_code_reported_as_jdssc_error](#impl_plugin_jdssc_rest_unexpected_success_code_reported_as_jdssc_error) took the place of a bug for the same reason.
-  Two bugs rest on replies that no recording shows.
+  Stages 1 and 2 each rely on a bug for which the evidence is code or a simulated reply.
   [bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error) carries the Problem statement and stage 1, and [gap_jdss_rest_failed_reply_without_error_object](#gap_jdss_rest_failed_reply_without_error_object) says that its reply was never seen.
   [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure) carries stage 2, and [gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes) says the same of its reply.
   Review finding [C-14](../issues/code-review-adr-0010-and-adr-spec-consistency.md#c-14-the-test-for-a-bug-decided-two-cases-and-four-findings-would-not-pass-it).
@@ -391,41 +398,48 @@ The questions below come from the consistency review of this document and the sp
   - hold the test for success replies only, and say so in decisions 2 and 10: the two bugs stay, on a code reading alone;
   - hold the test for every finding, and write it into the spec: the two bugs become implementation items or known issues, and the Problem statement rests on the recorded replies, those without `errno` or `class` and those that are not JSON.
 
-- **13. Which handlers may go on after a reply that stops jdssc today?**
+- **13. Which driver operations should stop when an appliance failure has no error object?**
   Today a failed reply without an error object raises a Python error, and jdssc stops before a handler of the driver acts on it.
-  With stage 1 the same reply raises a jdssc error, and the handler goes on.
+  With stage 1 the same reply raises a jdssc error, and the handler goes on: it sends further requests, or returns as if the operation had succeeded.
   [Risk 2](#risks) names one such handler, the disk delete.
-  A run of the prototype with code 503 and `"error": null` showed two more.
-  `_set_target_credentials` deletes the target after a failed create of a CHAP user, also where the target holds another disk. [driver.py:1903–1910](../../jdssc/jdssc/jovian_common/driver.py#L1903-L1910)
+  Runs of the prototype with code 503 and `"error": null` showed four more. [Verification](../issues/adr-0010-rest-exception-handling-review.md#verification-against-914d727)
+  `_set_target_credentials` deletes the target after a failed create of a CHAP user, also where the target existed before and holds another disk. [driver.py:1903–1910](../../jdssc/jdssc/jovian_common/driver.py#L1903-L1910)
   `_delete_snapshot` returns as if the snapshot were gone when the snapshot list cannot be read, and sends no delete. [driver.py:2975–2977](../../jdssc/jdssc/jovian_common/driver.py#L2975-L2977), [driver.py:910–922](../../jdssc/jdssc/jovian_common/driver.py#L910-L922)
-  Both do the same today for a failed reply that carries an error object.
+  `unpublish_nas_snapshot` removes the share, and returns normally after ten failed deletes of the clone. [driver.py:2429–2442](../../jdssc/jdssc/jovian_common/driver.py#L2429-L2442)
+  `create_cloned_volume` deletes the new clone after a failed resize, and returns normally. [driver.py:727–740](../../jdssc/jdssc/jovian_common/driver.py#L727-L740)
+  No jdssc command reaches that resize: the two calls of the clone command pass size 0. [volume.py:173–184](../../jdssc/jdssc/volume.py#L173-L184)
+  Each of the four does the same today for a failed reply that carries an error object.
+  The review of the error handling of jdssc lists three more handlers of the kind: a snapshot list that comes back empty or short, a target delete that reports success with the LUN attached, and the disk delete of risk 2. [Handlers that take a jdssc error for success](../issues/code-review-jdssc-error-handling-and-adr-0010.md#1-handlers-that-take-a-jdssc-error-for-success)
+  The answer can differ from one operation to the next.
   Review finding [C-08](../issues/code-review-adr-0010-and-adr-spec-consistency.md#c-08-stage-1-still-widens-two-destructive-handlers-against-priority-1).
 
   The question is open for two reasons:
-  - Priority 1 puts the absence of regressions first, and the guard of risk 2 is the warning of `_delete_volume`, which neither of the two handlers logs.
-  - No recording shows the reply ([gap_jdss_rest_failed_reply_without_error_object](#gap_jdss_rest_failed_reply_without_error_object)), so the two cases may never be met.
+  - Priority 1 puts the absence of regressions first, and the guard of risk 2 is the warning of `_delete_volume`, which covers the disk delete alone and corrects no result that a handler reports as success.
+  - No recording shows the reply ([gap_jdss_rest_failed_reply_without_error_object](#gap_jdss_rest_failed_reply_without_error_object)), so the cases may never be met, and a change in a handler takes stage 1 out of the REST layer, against priority 5.
 
   The choices:
-  - accept both, and list them in risk 2 with what each handler does: a target may be deleted, or a snapshot kept, after a reply that jdssc stops on today;
-  - keep jdssc stopping there, by a change in the two handlers: stage 1 then reaches into the driver, against priority 5;
-  - record both as known issues out of scope: the faults stay, for this reply as for the replies that reach them today.
+  - stop on the reply, by a change in the handler: stage 1 then reaches into the driver, and needs tests of the caller's result and of what is left on the appliance;
+  - accept what the handler does, and list it in risk 2: a target may be deleted, or success reported after a failure, for a reply that stops jdssc today;
+  - record it as a known issue out of scope: the fault stays, for this reply as for the replies that reach the handler today.
+  - defer a driver fix to a named issue and document which outcome callers can see in the meantime.
 
 - **14. Should the error of a reply that is not JSON outlast a later failure of the same send?**
   [impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends](#impl_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends) keeps the decode error where it leaves `_send_with_retry`, which tries one send up to five times.
   When a later try of that send ends in another error, such as a refused connection, the decode error is gone.
   In a run of the prototype with one host and two rounds, an HTML page followed by refused connections ended in `JDSSCommunicationFailure`.
-  "What must hold" of the item and [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today) promise `JDSSResponseDecodeException` whenever a reply was not JSON and no OS error came.
+  [Testing step 12](#testing) covers a page that every try receives.
+  For the mixed sequence, "What must hold" of the item and [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today) name only a decode error that reaches the request loop.
   Review finding [C-06](../issues/code-review-adr-0010-and-adr-spec-consistency.md#c-06-the-guarantee-of-stage-2-for-a-reply-that-is-not-json-is-wider-than-its-diff).
 
   The question is open for two reasons:
   - [Decision 9](#9-td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error) keeps the reply as the OS error is kept, and an OS error is kept whenever it comes, since a send is not tried again after it.
-  - The diff and the promise differ, and either can follow the other.
+  - The item and the rule follow the diff, which keeps the reply only where it is the last failure of a send.
 
   The choices:
-  - keep the reply where it is first decoded: a few more lines in the proxy, and the promise holds as it is written;
-  - narrow the promise to a reply that is not JSON on the last try of a send: no code changes, and a body that a connection error follows is still lost.
+  - keep the reply where it is first decoded: a few more lines in the proxy, and the item and the rule then hold for every reply that was not JSON;
+  - leave the item and the rule as they are, for a reply that is not JSON on the last try of a send: no code changes, and a body that a connection error follows is still lost.
 
-- **15. Which body does a target attach answered 200 carry?**
+- **15. Should a target attach accept an HTTP 200 response with an empty body?**
   The specification says that the request returns no data, and code 200 on success.
   It does not say whether the body is empty, or JSON with `"data": null`.
   `_send` decodes the body of every reply but a 204. [rest_proxy.py:275–287](../../jdssc/jdssc/jovian_common/rest_proxy.py#L275-L287)
@@ -435,12 +449,12 @@ The questions below come from the consistency review of this document and the sp
 
   The question is open for two reasons:
   - No recording shows code 200 for this request: both releases send 201 with the LUN.
-  - [impl_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted](#impl_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted) and [Testing step 8](#testing) say "200 without data", which fits both bodies.
+  - The driver reads the LUN back once the REST call returns, and an empty body is sent again before the driver reaches that read. [impl_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted](#impl_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted)
 
   The choices:
-  - take a JSON body with null data, as the item does today, and say so in the item and in step 8: a release that answers with an empty body fails every attach, after the resends;
-  - take an empty body as well: `_send` gets one more branch, for a reply that no recording shows;
-  - leave both texts until a release that answers 200 is recorded: step 8 cannot be checked against an appliance until then.
+  - accept only a decoded JSON reply: an attach answered with an empty body is sent again, and fails;
+  - accept an empty body for this request as well: the place where the reply is decoded gets one more branch, for a reply that no recording shows;
+  - wait for a recording of a release that answers 200: until then nothing says whether an empty body has to pass.
 
 - **16. Which heading keeps the anchor `#evidence`?**
   Since [decision 6](#6-td_adr_findings_described_in_subsections_with_found_by), each finding has a heading `##### Evidence`, and the Appendix has a part `### Evidence`.
@@ -456,7 +470,7 @@ The questions below come from the consistency review of this document and the sp
 
   The choices:
   - rename the part, for example to Evidence sources: it then stands after Evidence gaps, and ADR 0009 keeps the old name;
-  - rename the aspect, for example to Shown by: the ten entries of this document and the spec change;
+  - rename the aspect, for example to Shown by: each finding and known issue in this document and the spec changes;
   - keep both names, and link the part by its number: the link has to be checked whenever a finding is added or removed.
 
 - **17. What becomes of a name that a record withdraws?**
@@ -494,6 +508,21 @@ The questions below come from the consistency review of this document and the sp
   - hold the whole change of each item, as this document does: the two older texts of the spec follow, and a record grows by the size of its diffs;
   - hold only the core of an item's change, as for an option: the item diffs of this document shrink, and the whole change stands only in the commit that implements it;
   - hold the core in the record and the whole change in a file beside it: one more file for each record.
+
+- **19. How should jdssc report a failed reply when `error.message` is present and has the wrong type?**
+  A call that matches the message against a pattern raises `TypeError` when the message is a number, as `get_lun` does. [rest.py:350–353](../../jdssc/jdssc/jovian_common/rest.py#L350-L353)
+  A run of the prototype with code 500 and `{"error": {"message": 5}}` showed it for `get_lun`. [Verification](../issues/adr-0010-rest-exception-handling-review.md#verification-against-914d727)
+  A run of every REST call with that reply raised `TypeError` in 20 of the 60 calls with the current code, and in 22 with the prototype.
+  The reply was made by hand: neither the specification nor the recordings show a message that is not text.
+  So this document lists no finding for it, by the test that [decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is) put to a 204 reply, and [question 12](#open-questions) asks how far that test holds.
+
+  The question is open for two reasons:
+  - Stage 1 gives a default to a field that is absent or null, and a number reaches the pattern as it is.
+  - A jdssc error for such a reply would let the handlers of the driver act on it, as for the replies of [question 13](#open-questions).
+
+  The choices:
+  - check the message before it is matched, and raise a general error with the request, the code and the value received: the handlers that this error reaches need tests;
+  - leave a message that is not text as it is: jdssc ends with a traceback for such a reply, as today.
 
 ### Tactical decisions
 [Tactical_decisions](#tactical-decisions)
@@ -943,9 +972,11 @@ Closes [bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_er
 Closes [bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error) and [bug_plugin_jdssc_rest_error_object_without_class_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_class_raises_key_error).
 Meets [rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception](#rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception) and [rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception](#rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception).
 What must hold: no line of `rest.py` outside `_error_field` reads a field of the error object directly.
-For any reply with a code from 300 up and a JSON body, every REST call raises `JDSSException` or a subclass of it, or returns `False` where it does so in the current code.
-`is_pool_exists`, `is_lun` and `is_target` return `False` for every such reply, and `is_target_lun` for a 404.
-A reply that a call reads in the current code without a Python error takes the same path, and raises the same error.
+A missing or null error field must not by itself cause a Python error in a REST call reading a failed reply delivered by the proxy.
+For example, the pool, volume and target existence checks return `False` on a delivered 500, and `is_target_lun` returns `False` on a delivered 404.
+`delete_lun` still succeeds on a 500 whose message confirms the volume is absent.
+Errors raised by the proxy reach the caller before these checks run.
+Handling a non-text message is open. [Question 19](#open-questions)
 
 #### impl_plugin_jdssc_rest_general_error_names_http_code
 
@@ -968,14 +999,14 @@ A part that the reply lacks, or that is null, reads "Unknown".
 **Let `attach_target_vol` take code 200 as a success, as well as 201.**
 Change its success test from `resp["code"] == 201` to `resp["code"] in (200, 201)`, and return the data of the reply in both cases. [rest.py:989](../../jdssc/jdssc/jovian_common/rest.py#L989)
 The specification documents 200 and no data for a target attach, and both releases send 201 with the LUN ([What the recordings show](#what-the-recordings-show)).
-A release that followed its specification would otherwise fail every attach.
-A reply of 200 without data returns `None`.
+A decoded HTTP 200 response with `"data": null` returns `None`.
+A zero-length HTTP body fails in the decoder before this method sees the status. [Question 15](#open-questions)
 The driver then reads the LUN from the appliance, as it does today when the reply holds no `scsi_id`. [driver.py:1294–1300](../../jdssc/jdssc/jovian_common/driver.py#L1294-L1300), [driver.py:1646–1650](../../jdssc/jdssc/jovian_common/driver.py#L1646-L1650)
 The item comes after the two above, in the same commit.
 Its diff is [diff_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted](#diff_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted).
 
 Follows [decision 2](#2-td_plugin_jdssc_rest_success_code_kept_where_spec_and_appliance_agree).
-What must hold: an attach answered 200 or 201 without an error object returns the data of the reply.
+What must hold: an attach answered 200 or 201 with a decoded JSON object and no error returns its `data`.
 Every other reply to an attach takes the path that it takes after the items above.
 
 #### impl_plugin_jdssc_rest_unexpected_success_code_reported_as_jdssc_error
@@ -1011,8 +1042,8 @@ The last column of Table 2 gives the line that raises in each call today.
 
 A link in the specification column goes to the line of the recording that quotes the specification.
 
-What must hold: in the eight calls, a success code that the call does not take raises a jdssc error naming the code.
-A target attach answered 200 returns its data instead.
+What must hold: in the eight calls, an unexpected success code other than 204 raises a jdssc error naming the code when the proxy delivers the decoded reply.
+A target attach answered 200 with a JSON object returns its data.
 A 204 reply has no body, and stays as [decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is) leaves it: four of the calls raise `KeyError` on it.
 
 ##### Supersedes
@@ -1057,8 +1088,8 @@ Its diff is [diff_plugin_jdssc_rest_proxy_reply_not_json_raised_after_resends](#
 Closes [bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure), by [decision 9](#9-td_plugin_jdssc_rest_proxy_reply_not_json_kept_like_os_error).
 Meets [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today).
 What must hold: every request is sent as often as in the current code.
-When no attempt succeeds and no OS error came, a reply that was not JSON makes the call raise `JDSSResponseDecodeException`.
-Its message quotes the start of the last such body.
+When all attempts fail and no OS error takes precedence, a decode error received by the outer loop produces `JDSSResponseDecodeException` quoting the last body it saved.
+A body that a connection failure follows within the same send is not kept, and whether it has to be is open. [Question 14](#open-questions)
 A 401 reply whose body is `401 unauthorized` still ends jdssc through `exit(1)`.
 
 ### Stage 3: changelog
@@ -1067,28 +1098,29 @@ A 401 reply whose body is `401 unauthorized` still ends jdssc through `exit(1)`.
 #### impl_docs_changelog_jdssc_rest_error_replies
 
 **Record stages 1 and 2 in `debian/changelog`.**
-Say that jdssc reports every error reply of the appliance as a jdssc error, and names the HTTP code in a general error.
+Say that missing or null error fields no longer cause Python errors when a REST call reads a failed reply, and that a general jdssc error names the HTTP code.
 Say that an OS error reply met in every attempt ends in the appliance's message, in place of a communication failure.
 Say the same of a reply that is not JSON, whose error quotes the start of the reply.
-Say that a target attach takes code 200 as a success, as the specification documents.
+Say that a target attach accepts a decoded HTTP 200 reply with null data as well as a 201 with the LUN.
 Say that a success code other than 204 that a call does not take ends in a jdssc error that names the code.
 What must hold: the changelog entry of the release that carries stages 1 and 2 names these changes.
 
 ## Consequences
 [Consequences](#consequences)
 
-- Any error reply with a JSON body would end in a jdssc error, which the handlers of jdssc and the plugin would act on.
+- A call that needs to report a failed reply could raise a jdssc error even when the error object or its fields are missing.
+  Existence checks and idempotent deletes would keep their normal results for recognised replies.
 - A disk delete whose detach gets a reply without an error object would log the warning of `_delete_volume` and delete the zvol.
   Today jdssc stops there with status 1.
-- The commands would log the appliance's message, in place of a traceback.
+- Commands with a matching handler would log the error.
+  Other commands could still end in a traceback. [Risk 1](#risks)
 - On JovianDSS 2, a share read during the share comment fault would end in a jdssc error that names code 500.
-- A rejected login on JovianDSS 2 would end every call in a jdssc error, where three calls raise `KeyError` today.
+- The three calls that currently raise `KeyError` on the recorded JovianDSS 2 login rejection would raise jdssc errors.
 - A general error would name the HTTP code, where it reads "Unknown" today, and a null field would read "Unknown", where it reads "None".
 - An OS error reply that every attempt meets would end in the appliance's message, in place of a communication failure.
   The request would reach the appliance as often as today, and an error that passes on a later attempt would still pass.
 - A reply that is not JSON in every attempt, such as a proxy's error page, would end in an error that quotes its start.
-- Each REST call would read an incomplete error object safely on its own, also in a unit test that hands it a reply.
-- A target attach answered 200, as the specification documents, would succeed.
+- A target attach answered 200 with a JSON object containing null data would succeed and issue a read for the LUN.
 - A success code that the specification does not document would end in a jdssc error, in place of a Python error, but for code 204 ([decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is)).
 
 Confidence: high for the replies that the recordings show.
@@ -1101,8 +1133,9 @@ Re-evaluate the resends once recordings show how often an OS error reply passes 
 ## Risks
 [Risks](#risks)
 
-**Backward compatibility, preserved.** Every reply that jdssc recognises would raise the same error as today.
-The commands, their options and the requests that jdssc sends would stay the same, and so would the number of times a request is sent.
+**Backward compatibility, preserved.** Stage 1 would keep the normal results and the exception types of the recognised failure replies that reach the REST calls.
+The commands and their options would stay the same.
+The proxy would send a request as often as today.
 
 **Backward compatibility, not preserved.** The text of a general error would change, since it would name the HTTP code.
 A null field of the error object would read "Unknown" in place of "None".
@@ -1122,8 +1155,11 @@ A handler that goes on after a jdssc error would also go on after replies that s
    Guard: the plugin fails the operation either way.
    The plugin checks only whether jdssc exited with status 0. [Common.pm:1507–1520](../../OpenEJovianDSS/Common.pm#L1507-L1520)
 2. **A handler that goes on after a jdssc error could go on where jdssc stops today.**
-   For example, `_delete_volume` would delete the zvol after a detach whose reply had no error object, and could leave an empty target.
-   Guard: the warning that `_delete_volume` logs, which is how the handler is meant to work. [driver.py:427–432](../../jdssc/jdssc/jovian_common/driver.py#L427-L432)
+   For example, `_delete_volume` would log a warning and delete the zvol after a failed detach, and the target could keep its LUN entry. [driver.py:427–432](../../jdssc/jdssc/jovian_common/driver.py#L427-L432)
+   Guard: the warning that `_delete_volume` logs, for the disk delete alone.
+   A failed create of a CHAP user could delete a target that other disks use.
+   A snapshot delete and a NAS unpublish could report success after a failure.
+   These have no guard until [question 13](#open-questions) is decided.
 3. **A REST call added later could read a field of the error object directly.**
    It would then raise a Python error for an incomplete error object.
    Guard: [rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception](#rule_plugin_jdssc_rest_every_error_reply_raises_jdss_exception) and the test built from [Testing step 1](#testing).
@@ -1145,11 +1181,11 @@ A handler that goes on after a jdssc error would also go on after replies that s
 | System | Effect of this document | Where |
 |---|---|---|
 | jdssc REST layer | Reads every field of the error object with a default, names the HTTP code in a general error, raises an OS error or the error of a reply that is not JSON once the resends are spent, and takes code 200 for a target attach | Stages 1 and 2 |
-| jdssc driver and commands | No code change. They receive jdssc errors where Python errors reached `main` before | — |
-| Proxmox plugin | No code change. It receives the commands' messages in place of tracebacks | — |
-| JovianDSS appliance | No change. It gets the same requests as today | — |
+| jdssc driver and commands | Existing handlers receive more jdssc errors. Some continue or run cleanup. [Question 13](#open-questions) covers their outcomes | — |
+| Proxmox plugin | Sees the command's exit status and output, including success when a handler suppresses a failure | — |
+| JovianDSS appliance | The proxy keeps its retry counts. Driver recovery can issue additional requests, including DELETEs | — |
 | Packaging | The changelog names the change | Stage 3 |
-| Not affected | The REST requests that jdssc sends, the jdssc commands and their options, and the plugin's Perl code and configuration | |
+| Not affected | The REST endpoints and request formats, the jdssc commands and their options, and the plugin's Perl code and configuration | |
 
 **Table 4 — Affected files** · `tbl_files_affected`
 
@@ -1164,8 +1200,8 @@ A handler that goes on after a jdssc error would also go on after replies that s
 [Testing](#testing)
 
 1. **A failed reply without an error object** ([bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error](#bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error)).
-   Sent through the proxy with code 500 and `"error": null`, every REST call raises `JDSSException` or a subclass, and none raises a Python error.
-   `is_pool_exists`, `is_lun` and `is_target` return `False`, as in the current code.
+   Sent through the proxy with code 500 and `"error": null`, `is_pool_exists`, `is_lun` and `is_target` return `False`, as in the current code.
+   The other 57 REST calls raise `JDSSException` or a subclass, and none raises a Python error.
    The message of a general error names the request and code 500.
    Handed to a call directly, without the proxy, the same reply gives the same result.
 2. **An error object without `errno`** ([bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error](#bug_plugin_jdssc_rest_error_object_without_errno_raises_key_error)).
@@ -1175,7 +1211,8 @@ A handler that goes on after a jdssc error would also go on after replies that s
    A target delete answered 401 with only `message` and `url`, as JovianDSS 2 answers, raises `JDSSException` with the appliance's message.
    A share read answered 500 with only `message` and `url`, as during the share comment fault, does the same.
 4. **Recognised error replies** ([rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception](#rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception)).
-   For complete error objects of the kinds that the recordings show, each REST call raises the same error as in the current code.
+   For recognised failure replies delivered to a REST call, check that it returns the same result or raises the same exception type as today.
+   In particular, `is_target_lun` returns `False` on 404, and `delete_lun` returns normally on a 500 with the message `Zfs resource: Pool-0/v not found in this collection.`
    The cases are a missing resource with `errno` 1, a 404 `ItemNotFoundError` and a 409 conflict.
    They also include a busy dataset with `errno` 1000, an existing snapshot with `errno` 5 and a 400 validation error.
 5. **A GET without data** ([rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today)).
@@ -1185,10 +1222,16 @@ A handler that goes on after a jdssc error would also go on after replies that s
    A create answered 500 with class `opene.tools.scstadmin.ScstAdminError` on every attempt reaches the appliance as often as in the current code.
    It then raises `JDSSOSException` with the appliance's message.
    An `exceptions.OSError` reply without `errno` does the same.
-7. **A disk delete whose detach gets a reply without an error object** ([risk 2](#risks)).
-   `_delete_volume` logs its warning and deletes the zvol, and jdssc exits with status 0.
+   `is_lun` answered that way on every attempt raises `JDSSOSException` as well, since the proxy raises before the check can return `False`.
+7. **Driver handling of a failed reply with a null error** ([risk 2](#risks), [question 13](#open-questions)).
+   A disk delete whose detach gets such a reply logs the warning of `_delete_volume` and deletes the zvol, and jdssc exits with status 0.
+   For each operation of question 13, the step takes the caller's result, the requests sent and what is left on the appliance.
+   A return value alone does not show whether a snapshot was deleted, or whether a target that existed before is still there.
+   What has to hold for these operations follows the answer to question 13.
 8. **A success code** ([impl_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted](#impl_plugin_jdssc_rest_target_attach_codes_200_and_201_accepted), [impl_plugin_jdssc_rest_unexpected_success_code_reported_as_jdssc_error](#impl_plugin_jdssc_rest_unexpected_success_code_reported_as_jdssc_error), [decision 2](#2-td_plugin_jdssc_rest_success_code_kept_where_spec_and_appliance_agree)).
-   A target attach answered 200 without data, or 201 with the LUN, succeeds, and the driver gets the `scsi_id` either way.
+   An attach answered 200 with a JSON body and `"data": null` succeeds after one POST, and the driver then reads the LUN from the appliance.
+   An attach answered 201 with the LUN succeeds, and the driver takes the `scsi_id` from the reply.
+   For an attach answered 200 with an empty body, what has to hold follows the answer to [question 15](#open-questions).
    Another call answered with a success code other than 204 that it does not expect raises a jdssc error that names the code.
 9. **jdssc against JovianDSS 2** ([gap_lab_jdssc_against_jovian_dss_2](#gap_lab_jdssc_against_jovian_dss_2)).
    On the lab appliance of JovianDSS 2, send a target delete through jdssc with the storage's Basic login.
@@ -1202,9 +1245,11 @@ A handler that goes on after a jdssc error would also go on after replies that s
     A request answered 502 with an HTML page on every attempt reaches the appliance as often as in the current code.
     It then raises `JDSSResponseDecodeException` with the request and the start of the page.
     With an OS error reply from one host and an HTML page from another, the call raises `JDSSOSException`.
+    For a 502 HTML page that a connection failure follows within the same send, what has to hold follows the answer to [question 14](#open-questions).
     A 401 reply whose body is `401 unauthorized` still ends jdssc with status 1.
 13. **A null field** ([impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code)).
     A 500 reply whose `class`, `errno` and `message` are null raises a general error whose class and reason read "Unknown".
+    For a 500 reply whose message is a number, what has to hold follows the answer to [question 19](#open-questions).
 14. **No longer a step: a 204 reply.** [Decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is) leaves it as it is.
 
 These cases do not show how often either release sends a failed reply without an error object, an OS error reply or a reply that is not JSON. [Evidence gaps](#evidence-gaps)
@@ -1223,6 +1268,7 @@ These cases do not show how often either release sends a failed reply without an
 - The recordings of the appliance's REST API hold the reply shapes. [jdss-rest-api-spec](https://github.com/open-e/jdss-rest-api-spec/tree/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical)
 - pve-testing runs this document's lab steps. Its registry of names holds this document's names as of 2026-12-18, and takes no more ([decision 7](#7-td_adr_names_imported_per_record_in_place_of_registry)). [pve-testing registry](https://github.com/open-e/pve-testing/blob/1ca90ba/issues/README.md)
 - The consistency review of this document and the spec raised questions 12 to 18. [Consistency review](../issues/code-review-adr-0010-and-adr-spec-consistency.md)
+- A later run of the prototype widened question 13 and raised question 19. [Verification](../issues/adr-0010-rest-exception-handling-review.md#verification-against-914d727)
 
 ### Imported names
 [Imported_names](#imported-names)
@@ -1274,6 +1320,7 @@ A later record, with that evidence, decides whether the resends end or get a cou
 - 2026-12-22 — The user made the success code case an implementation item of stage 1, after the items that cover it. [impl_plugin_jdssc_rest_unexpected_success_code_reported_as_jdssc_error](#impl_plugin_jdssc_rest_unexpected_success_code_reported_as_jdssc_error)
 - 2026-12-22 — The user left a 204 reply out of the findings, as no request of these calls records that code. [Decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is)
 - 2026-12-22 — A consistency review of this document and the spec corrected counts and wording, and raised questions 12 to 18. [Consistency review](../issues/code-review-adr-0010-and-adr-spec-consistency.md)
+- 2026-12-22 — The follow-up reproduced the driver outcomes in question 13 and the non-text error message in question 19. [Verification](../issues/adr-0010-rest-exception-handling-review.md#verification-against-914d727)
 
 ## Appendix
 [Appendix](#appendix)
@@ -1281,7 +1328,7 @@ A later record, with that evidence, decides whether the resends end or get a cou
 ### Bugs
 [Bugs](#bugs)
 
-Each bug is a reply of the appliance that a REST call or the proxy does not turn into the jdssc error it should.
+These findings describe how a REST call or the proxy handles an appliance reply and what the caller sees.
 The places are in `rest.py` and `rest_proxy.py` of the current code.
 
 #### bug_plugin_jdssc_rest_failed_reply_without_error_object_raises_python_error
@@ -2966,11 +3013,11 @@ A success reply of another shape ends in a Python error.
 
 ##### Evidence
 
-Code reading, and a run with `"data": {}` ([Measurements](#measurements)).
-The recordings show one such reply: both releases answer the target list with an array. [JovianDSS 1](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/san/iscsi/targets/GET-doc#L9-L12), [JovianDSS 2](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss2/v4/d/pools/+poolname+/san/iscsi/targets/GET-doc#L7-L9)
+A synthetic 200 reply with an empty object in `data` produced `KeyError` when a call read a missing key. [Measurements](#measurements)
+Both appliance releases returned another shape for the target list, with an array as the value of `data`. [JovianDSS 1](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/san/iscsi/targets/GET-doc#L9-L12), [JovianDSS 2](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss2/v4/d/pools/+poolname+/san/iscsi/targets/GET-doc#L7-L9)
 On JovianDSS 1 no query key changed that, `page` and `per_page` included.
 `get_targets_page` cannot read `entries` of an array, and raises `TypeError` for it.
-Nothing calls that method today: its one caller, `_list_targets`, is not used. [driver.py:1674–1696](../../jdssc/jdssc/jovian_common/driver.py#L1674-L1696), [driver.py:1698–1702](../../jdssc/jdssc/jovian_common/driver.py#L1698-L1702)
+Its only caller is `_list_targets`, which the driver does not use. [driver.py:1674–1696](../../jdssc/jdssc/jovian_common/driver.py#L1674-L1696), [driver.py:1698–1702](../../jdssc/jdssc/jovian_common/driver.py#L1698-L1702)
 For the other six calls, no recording shows such a reply.
 
 ##### Found by
@@ -3021,9 +3068,11 @@ The text changed in three ways only:
 - a 204 reply that `create_lun` or `create_share` does not expect names its code in place of "Request ... failure", in 10 cases.
 
 Of the 2,226 Python errors of the current code, 1,983 became jdssc errors.
-The 243 left come from success replies that neither the specification nor the recordings show.
+The 243 remaining Python errors came from success replies.
 220 come from code 204, in a call that does not take it or reads the error object first ([decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is)).
 23 come from data that lacks what a call reads, or has another shape, which [kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error](#kisoofs_plugin_jdssc_rest_success_reply_without_expected_data_key_raises_key_error) describes.
+The empty object of that run was made by hand.
+The recordings show one such shape, the array that both releases return for the target list, which `get_targets_page` cannot read.
 Stage 2 changed no outcome for a reply with a JSON body.
 A prototype of [aopt_plugin_jdssc_rest_error_object_completed_in_proxy](#aopt_plugin_jdssc_rest_error_object_completed_in_proxy) raised `JDSSRESTException` in `extend_lun` and `extend_nas_volume` for `"error": {}`, where the current code raises a general error.
 A third run gave a 204 reply an `error` field of `None` as well ([decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is)).
@@ -3070,19 +3119,19 @@ A prototype of [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_
 
 | | |
 |---|---|
-| Requirement | every reply with a code from 300 up makes the REST call raise `JDSSException` or a subclass of it, whatever its error object holds. `is_pool_exists`, `is_lun` and `is_target` return `False` for such a reply, and `is_target_lun` for a 404, as in the current code |
-| Checked against | the runs through the proxy ([Measurements](#measurements)), and Testing steps 1 to 3 and 12 |
+| Requirement | Missing or null error fields alone must not cause a Python error when a REST call reads a failed reply from the proxy. The call returns its recognised result or raises a jdssc error. This preserves normal returns from existence checks and idempotent deletes. [Question 19](#open-questions) covers messages of the wrong type. |
+| Checked against | [Measurements](#measurements) and Testing steps 1 to 4, 6 and 13 |
 
 #### rule_plugin_jdssc_rest_recognised_error_reply_keeps_its_exception
 
 | | |
 |---|---|
-| Requirement | a complete error object that a call recognises in the current code raises the same error after the change |
+| Requirement | a recognised failure reply delivered to the REST call keeps its normal return value or exception type |
 | Checked against | the run with 3,759 replies, in which no reply that the current code reads changed its path or the type of its error ([Measurements](#measurements)), and Testing steps 4 and 11 |
 
 #### rule_plugin_jdssc_rest_proxy_resends_as_today
 
 | | |
 |---|---|
-| Requirement | the proxy sends a request again in the same cases and as often as in the current code. When no attempt succeeds and the appliance answered with an OS error, the call raises `JDSSOSException` with the appliance's message. When no attempt succeeds, no OS error came and a reply was not JSON, the call raises `JDSSResponseDecodeException` with the start of its body |
+| Requirement | The proxy keeps its retry counts. Once attempts are exhausted, a saved OS error takes precedence. Otherwise a decode error received by the outer loop raises `JDSSResponseDecodeException` with the start of the body. [Question 14](#open-questions) covers a decode error followed by a connection failure within one inner retry. |
 | Checked against | the runs of the request loop ([Measurements](#measurements)), and Testing steps 5, 6, 10 and 12 |
