@@ -85,6 +85,7 @@ All eleven embedded diffs match the previous revision. The five implementation d
 
 ## Follow-up to the review
 
+This follow-up describes commit `3a02f84`.
 The ADR now distinguishes ordinary REST failures, recognised normal returns, and exceptions raised inside the proxy. The measurements and the spec example identify the recorded target-list array. Question 13 covers all four reproduced driver outcomes and the related driver findings. Questions 14, 15 and 19 identify the unresolved expectations in the test plan. [ADR open questions](../adr/0010-rest-error-replies-jdssc-does-not-expect.md#open-questions)
 
 ### Consistency findings cited by ADR 0010
@@ -100,3 +101,28 @@ These are the seven finding IDs cited from the separate consistency review of `4
 | C-13 | Three withdrawn names are absent from the headings and Supersedes sections used for uniqueness checks. | 17 |
 | C-14 | The ADR required a recording or specification for some success-code findings while accepting code evidence for failure replies. | 12 |
 | C-24 | The spec describes both a complete implementation diff and a critical algorithm excerpt as the contents of a code segment. | 18 |
+
+## Verification against c8462ee
+
+On 2026-12-23, Codex (GPT-6) compared the current jdssc CLI and driver with two temporary copies, one carrying the three stage 1 diffs and one carrying all five diffs from stages 1 and 2.
+The HTTP replies and appliance state were simulated.
+The runs used two hosts, one round and up to five sends per host for an undecodable body.
+
+| Operation and sequence | Current jdssc | Proposed patches |
+|---|---|---|
+| Orphan cleanup during `targets delete`. The requested volume is already detached. Another volume is on the target's last LUN. Its first lookup returns HTTP 500 with `{"error":5}`. The second host can confirm it exists. | Two volume reads, exit 0. The other LUN and its target remain. | One volume read, exit 0. Cleanup detaches the other LUN and deletes its target. |
+| Delete the last LUN, confirm the list is empty, then reject the target DELETE with HTTP 401 and an error object containing only `message` and `url`. | Exit 1. The empty target remains. | Exit 0. The empty target remains. |
+| Repeat the rejected target DELETE with HTTP 500 and `{"error":{"message":5}}`. | Exit 1. | Exit 0. The same empty target remains. |
+| Attach a LUN. The first POST takes effect and returns an empty HTTP 200. Its retry returns HTTP 409 with `ItemConflictError` and the “volume already used” message. | Two POSTs. The driver confirms the target and LUN and returns the existing SCSI ID. Ten consecutive empty replies raise `JDSSCommunicationFailure`. | The mixed sequence still succeeds after two POSTs. Ten consecutive empty replies raise `JDSSResponseDecodeException`. |
+| Read a volume. The first host returns an OS error. The second returns an ordinary HTTP 500 with its own error message. | The REST call reports the second error. | The REST call also reports the second error. The proxy raises a saved OS error only when it exhausts retries without returning a reply. |
+
+Stage 1 alone changed the rejected target DELETE from exit 1 to 0 for both error shapes.
+It still checked the volume on the second host and kept the attachment during orphan cleanup.
+The skipped lookup and removal of that attachment first appeared with stage 2.
+The numeric fixtures were constructed for the review.
+JovianDSS 2 recordings establish the 401 error shape, and JovianDSS 1 recordings establish the 409 response to a duplicate attach. [401 recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/hurl/project-status.md?plain=1#L447) · [Duplicate attach recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/jdss1/v4/d/pools/+poolname+/san/iscsi/targets/+targetname+/luns/POST-doc#L16-L18)
+
+ADR questions 20 and 21 tracked the two regressions. [Valid LUN detached during cleanup](../adr/0010-rest-error-replies-jdssc-does-not-expect.md#bug_plugin_jdssc_rest_proxy_skips_next_host_on_numeric_error) · [Rejected target deletion reported as success](../adr/0010-rest-error-replies-jdssc-does-not-expect.md#kisoofs_plugin_jdssc_targets_delete_reports_success_with_empty_target_remaining)
+Both were decided on the same day.
+The hook of stage 2 now keeps the two tests of the current code, so the lookup reaches the second host again, and the result of `targets delete` is left to ADR 0011. [Decision 20](../adr/0010-rest-error-replies-jdssc-does-not-expect.md#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011) · [Decision 21](../adr/0010-rest-error-replies-jdssc-does-not-expect.md#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011)
+Commit `c8462ee` also restored all six ADR links to the [inconsistency review](code-review-adr-0010-inconsistencies-and-open-questions.md) by adding the cited file.
