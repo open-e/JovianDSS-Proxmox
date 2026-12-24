@@ -34,6 +34,7 @@
   - [Future_work_success_replies_without_the_expected_data](#future-work-success-replies-without-the-expected-data)
   - [Future_work_401_replies_in_plain_text](#future-work-401-replies-in-plain-text)
   - [Future_work_resends_of_an_OS_error_reply](#future-work-resends-of-an-os-error-reply)
+  - [Future_work_the_result_of_targets_delete_with_an_empty_target_left](#future-work-the-result-of-targets-delete-with-an-empty-target-left)
 - [Advice](#advice)
 - [Appendix](#appendix)
   - [Bugs](#bugs)
@@ -61,7 +62,7 @@
 ## Metadata
 [Metadata](#metadata)
 
-Date: decision taken 2026-12-21; written down 2026-12-17
+Date: decision taken 2026-12-23; written down 2026-12-17
 
 Driver: Andrei Perepiolkin
 
@@ -167,6 +168,8 @@ A create request reaches the appliance again in each of them.
 The plugin limits the timeout of one jdssc call to 117 seconds, and stops the process one second after it. [Common.pm:1462–1463](../../OpenEJovianDSS/Common.pm#L1462-L1463), [Common.pm:1481](../../OpenEJovianDSS/Common.pm#L1481)
 So the resends normally run their course, and an OS error that passes on a later attempt does not reach the plugin.
 The hook reads `errno` without checking it, so an OS error without `errno` raises `KeyError` there, and the loop treats it the same way.
+It also tests `"class" in error` without checking that `error` is an object, so a 500 whose `error` is a number raises `TypeError` there, and the loop goes on with the next host in the same way. [rest_proxy.py:310–311](../../jdssc/jdssc/jovian_common/rest_proxy.py#L310-L311)
+No recording holds an `error` that is neither an object nor null.
 Nothing in jdssc catches `JDSSOSException` by name.
 No recording shows either class. [gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes)
 
@@ -362,7 +365,7 @@ The price: 108 edited lines in 33 calls, each of which could bring a bug of its 
 A call added later can read a field directly again, and nothing in the code stops it (priority 2). [Risk 3](#risks)
 When the last attempt of the last round ends with an OS error or a reply that is not JSON, callers that handle communication failures see another error (priority 1). [Risk 1](#risks)
 An OS error reply still ends as a communication failure where the last attempt goes to a host that refuses the connection. [Decision 14](#14-td_plugin_jdssc_rest_proxy_error_of_last_attempt_raised)
-With the defaults, exhausting 17 rounds adds 51 seconds of delay and can repeat a create on every host.
+Keeping the resends keeps their cost: with the default settings, a request that exhausts its 17 rounds waits 51 seconds and can repeat a create on every host.
 Taking 200 for a target attach keeps attaches working on a release that follows its specification and answers with a JSON body (priority 1).
 An empty HTTP 200 on attach triggers a retry whose outcome depends on the next reply. [Decision 15](#15-td_plugin_jdssc_rest_target_attach_empty_200_reply_not_accepted)
 A driver handler can continue after a reply that stops jdssc today, including a rejected final target DELETE. [Decision 13](#13-td_plugin_jdssc_driver_handlers_after_jdssc_error_left_as_they_are) · [Decision 21](#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011) · [Risk 2](#risks)
@@ -907,18 +910,18 @@ The agent, Claude Fable 5.2 (`claude-fable-5-2`), on 2026-12-23, at the user's r
 
 **Question**
 
-Which error does jdssc end with when a reply that is not JSON is followed by a connection failure in the same send?
+Which error does jdssc end with when a reply that is not JSON is followed by a connection failure in the same attempt?
 
 **Choices**
 
 - Record the reply where it is first decoded: jdssc ends with the error that quotes the reply whenever one came.
-- Leave stage 2 as it was: the last try of a send decides for that send, and an error kept from an earlier attempt still goes before a later connection failure.
+- Leave stage 2 as it was: the last send of an attempt decides for that attempt, and an error kept from an earlier attempt still goes before a later connection failure.
 - Let the last attempt of the last round decide: jdssc ends with the error of that attempt alone.
 
 **Decision**
 
 The last attempt of the last round decides.
-An attempt is one send to one host, with its up to five tries.
+An attempt is the part of a round that goes to one host, with its up to five sends. [Terms](#terms)
 Where that attempt ends with an OS error reply, the request raises `JDSSOSException`.
 Where it ends with a reply that is not JSON, the request raises `JDSSResponseDecodeException`.
 Where it ends in any other way, such as a refused connection, the request raises `JDSSCommunicationFailure`, as in the current code.
@@ -932,12 +935,12 @@ The resends stay as they are.
 
 **Original decision**
 
-The consistency review found that stage 2 kept a reply that is not JSON only where it was the last failure of a send. [C-06](../issues/code-review-adr-0010-and-adr-spec-consistency.md#c-06-the-guarantee-of-stage-2-for-a-reply-that-is-not-json-is-wider-than-its-diff)
+The consistency review found that stage 2 kept a reply that is not JSON only where it was the last failure of an attempt. [C-06](../issues/code-review-adr-0010-and-adr-spec-consistency.md#c-06-the-guarantee-of-stage-2-for-a-reply-that-is-not-json-is-wider-than-its-diff)
 The agent asked which error jdssc should end with in that case, and the user answered:
 
 > and it should fail with the error it had during last attempt
 
-The agent showed that this read two ways, the last try of one send or the last attempt of the whole request, with the outcome of three sequences for each.
+The agent showed that this read two ways, the last send of one attempt or the last attempt of the whole request, with the outcome of three sequences for each.
 It recommended the first, since with the second an OS error reply ends as a communication failure when the other of two hosts is down.
 The user answered:
 
@@ -1173,6 +1176,8 @@ It still takes an ordinary failed volume lookup, such as a 500 with a complete e
 ADR 0011 takes that fault in its stage 2, which removes the random run of the cleanup and checks the volume with `get_lun`. [Related documents](#related-documents)
 Until ADR 0011 is implemented, the fault is as in the current code.
 The resend rests on an error that the two tests raise, and on no branch written for it, so [Testing step 15](#testing) holds the case. [Risk 7](#risks)
+The step checks the lookup alone.
+The run of the cleanup with such a reply is out of the scope of this document, and ADR 0011 has to address it.
 
 **Original decision**
 
@@ -1185,6 +1190,12 @@ The user answered:
 
 The agent chose how the resend is restored.
 It kept the two tests of the current code, since that gave the result of the current code in each of the 14 runs of the cleanup. [Measurements](#measurements)
+A review of this document on the same day found that Testing step 15 could not start the cleanup, which `targets delete` runs by a random draw.
+The user answered:
+
+> out of scope, mark to be addressed in adr 0011
+
+The agent kept the lookup in step 15, which needs no cleanup, and marked the run of the cleanup for ADR 0011.
 
 **Decided by**
 
@@ -1216,7 +1227,7 @@ So with stage 1 every rejected delete of the empty target ends as a warning and 
 For a rejection that `delete_target` cannot read today, the exit status changes from 1 to 0. [Risks](#risks)
 Two such replies were run: the 401 of JovianDSS 2 whose error object holds only `message` and `url`, and a 500 with a numeric message made by hand. [401 recording](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/hurl/project-status.md?plain=1#L447)
 ADR 0011 gives the same result to a disk delete whose target delete fails: a warning, status 0, and an empty target that waits for the cleanup command of its stage 2. [Related documents](#related-documents)
-ADR 0011 does not name `targets delete` yet, so the case has to be added there.
+ADR 0011 does not name `targets delete` yet, so it has to address the case. [Future work: the result of targets delete with an empty target left](#future-work-the-result-of-targets-delete-with-an-empty-target-left)
 The fault is now [kisoofs_plugin_jdssc_targets_delete_reports_success_with_empty_target_remaining](#kisoofs_plugin_jdssc_targets_delete_reports_success_with_empty_target_remaining).
 
 **Original decision**
@@ -1229,6 +1240,12 @@ The user answered:
 
 The agent checked ADR 0011, found that it treats a failed target delete of a disk delete, and took the answer for a decision to leave the result of the command to it, as [decision 20](#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011) leaves the cleanup.
 The agent drew what follows for this document: stage 1 stays as it is, which gives the result of the third choice until ADR 0011 decides.
+A review of this document on the same day found that ADR 0011 does not hold the case.
+The user answered:
+
+> mark it that is have to be addressed in following adr and provide description(well it is already there ) but make reference to it in related documents or future work
+
+The description is the known issue, and the references stand under [Related documents](#related-documents) and in [Future work: the result of targets delete with an empty target left](#future-work-the-result-of-targets-delete-with-an-empty-target-left).
 
 **Decided by**
 
@@ -1366,6 +1383,7 @@ Its diff is [diff_plugin_jdssc_rest_proxy_os_error_raised_after_resends_loop_and
 
 Closes [bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure](#bug_plugin_jdssc_rest_proxy_os_error_reply_ends_as_communication_failure), where the last attempt of the last round meets the OS error reply.
 Where that attempt ends in another failure, the request still raises `JDSSCommunicationFailure` ([decision 14](#14-td_plugin_jdssc_rest_proxy_error_of_last_attempt_raised)).
+Closes [bug_plugin_jdssc_rest_proxy_skips_next_host_on_numeric_error](#bug_plugin_jdssc_rest_proxy_skips_next_host_on_numeric_error), a fault of the hook as first proposed, by keeping the two tests of the current code ([decision 20](#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011)).
 The resends stay, by [decision 3](#3-td_plugin_jdssc_rest_os_error_reply_resends_kept). [kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round](#kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round)
 Must meet [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today), including the two-host case in [Testing step 15](#testing).
 What must hold: the proxy sends a request again in the same cases and as often as in the current code.
@@ -1390,7 +1408,7 @@ Closes [bug_plugin_jdssc_rest_proxy_reply_not_json_ends_as_communication_failure
 Meets [rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today).
 What must hold: every request is sent as often as in the current code.
 After retries are exhausted, if the last attempt of the last round ended with a reply that is not JSON, the proxy raises `JDSSResponseDecodeException` quoting that body.
-A body that another failure follows, within the same send or in a later attempt, is not kept ([decision 14](#14-td_plugin_jdssc_rest_proxy_error_of_last_attempt_raised)).
+A body that another failure follows, within the same attempt or in a later one, is not kept ([decision 14](#14-td_plugin_jdssc_rest_proxy_error_of_last_attempt_raised)).
 A 401 reply whose body is `401 unauthorized` still ends jdssc through `exit(1)`.
 
 ### Stage 3: changelog
@@ -1490,7 +1508,7 @@ So `targets delete` would exit with status 0 and a warning, in place of status 1
 
 | System | Effect of this document | Where |
 |---|---|---|
-| jdssc REST layer | Reads every field of the error object with a default, names the HTTP code in a general error, raises an OS error or the error of a reply that is not JSON once the resends are spent, and takes code 200 for a target attach | Stages 1 and 2 |
+| jdssc REST layer | Reads every field of the error object with a default, names the HTTP code in a general error, raises an OS error or the error of a reply that is not JSON once the resends are spent, where the last attempt met it, and takes code 200 for a target attach | Stages 1 and 2 |
 | jdssc driver and commands | Existing handlers receive more jdssc errors. Some continue or run cleanup ([risk 2](#risks), [kisoofs_plugin_jdssc_driver_handlers_go_on_after_jdssc_error](#kisoofs_plugin_jdssc_driver_handlers_go_on_after_jdssc_error)). After stage 2, the five command handlers that exit with status 4 for a communication failure exit with status 1 for an OS error or a reply that is not JSON ([risk 1](#risks)) | — |
 | Proxmox plugin | Sees the command's exit status and output, including success when a handler suppresses a failure | — |
 | JovianDSS appliance | Keeping failover is a requirement. Stage 2 sends each request as often as the current code, including a volume lookup on the next host ([risk 7](#risks)) | — |
@@ -1560,7 +1578,7 @@ So `targets delete` would exit with status 0 and a warning, in place of status 1
     A request answered 502 with an HTML page on every attempt reaches the appliance as often as in the current code.
     It then raises `JDSSResponseDecodeException` with the request and the start of the page.
     With an OS error reply from one host and an HTML page from another, the call raises the error of the host that the last attempt went to ([decision 14](#14-td_plugin_jdssc_rest_proxy_error_of_last_attempt_raised)).
-    A 502 HTML page that a connection failure follows, within the same send or in a later attempt, ends in `JDSSCommunicationFailure`, as in the current code.
+    A 502 HTML page that a connection failure follows, within the same attempt or in a later one, ends in `JDSSCommunicationFailure`, as in the current code.
     A 401 reply whose body is `401 unauthorized` still ends jdssc with status 1.
 13. **A null field** ([impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code)).
     A 500 reply whose `class`, `errno` and `message` are null raises a general error whose class and reason read "Unknown".
@@ -1568,10 +1586,12 @@ So `targets delete` would exit with status 0 and a warning, in place of status 1
 14. **No longer a step: a 204 reply.** [Decision 10](#10-td_plugin_jdssc_rest_no_content_reply_left_as_it_is) leaves it as it is.
     The text of the general error that `create_lun` and `create_share` raise for it changes with [impl_plugin_jdssc_rest_general_error_names_http_code](#impl_plugin_jdssc_rest_general_error_names_http_code).
     No step checks that text, since the recordings show code 204 for deletes only ([What the recordings show](#what-the-recordings-show)).
-15. **Orphan cleanup with an inconclusive first volume lookup** ([failover finding](#bug_plugin_jdssc_rest_proxy_skips_next_host_on_numeric_error), [decision 20](#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011)).
-    During `targets delete`, another volume occupies the target's last LUN.
-    The first host returns HTTP 500 with `{"error":5}` on its volume lookup, and the second host returns HTTP 200 confirming it exists.
-    The lookup must reach the second host, with no DELETE of that LUN or target and both still present afterward.
+15. **A volume lookup whose first host answers with a numeric `error`** ([rule_plugin_jdssc_rest_proxy_resends_as_today](#rule_plugin_jdssc_rest_proxy_resends_as_today), [failover finding](#bug_plugin_jdssc_rest_proxy_skips_next_host_on_numeric_error), [decision 20](#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011)).
+    With two hosts, the first host returns HTTP 500 with `{"error":5}` to the lookup of `is_lun`, and the second host returns HTTP 200 for a volume that exists.
+    The lookup must reach the second host, and `is_lun` returns `True`.
+    The run of the target cleanup with that reply is out of the scope of this document.
+    The cleanup starts in `targets delete` by a random draw, in one call of a hundred, so the step cannot start it. [driver.py:851–852](../../jdssc/jdssc/jovian_common/driver.py#L851-L852)
+    ADR 0011 has to address that run, with the cleanup as the command of its stage 2: another volume on the target's last LUN, no DELETE of that LUN or target, and both still present afterward. [Related documents](#related-documents)
 16. **Rejected deletion of an empty target** ([kisoofs_plugin_jdssc_targets_delete_reports_success_with_empty_target_remaining](#kisoofs_plugin_jdssc_targets_delete_reports_success_with_empty_target_remaining), [decision 21](#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011)).
     After a successful detach and an empty LUN list, reject the final target DELETE with a 401 whose error object contains only `message` and `url`.
     Repeat the case with a 500 containing `{"error":{"message":5}}`.
@@ -1590,7 +1610,8 @@ The recordings hold replies that are not JSON for names with an encoded slash, a
   With this document, a reply without an error object there gives the warning of its risk 2, in place of stopping the delete.
   The planned order puts this document first.
   [Decision 20](#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011) leaves the check of the target cleanup for a missing backing volume to ADR 0011.
-  [Decision 21](#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011) leaves to it what `targets delete` reports after a rejected delete of an empty target, a case that ADR 0011 does not name yet.
+  ADR 0011 has to address the run of the cleanup after a volume lookup that the first of two hosts answers with a numeric `error` as well, since [Testing step 15](#testing) checks the lookup alone.
+  [Decision 21](#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011) leaves to it what `targets delete` reports after a rejected delete of an empty target, a case that ADR 0011 does not name yet and has to address. [Future work: the result of targets delete with an empty target left](#future-work-the-result-of-targets-delete-with-an-empty-target-left)
 - The JWT authentication design shares this document's number by [decision 1](#1-td_adr_record_number_0010_shared_with_jwt_design). [JWT authentication design](https://github.com/open-e/JovianDSS-Proxmox/blob/adefebdc941053df84ff0ce25347cb6adaca8b95/docs/design/0010-jwt-rest-authentication-design.md)
   Its token login decides whether jdssc reaches the replies of JovianDSS 2. [gap_lab_jdssc_against_jovian_dss_2](#gap_lab_jdssc_against_jovian_dss_2)
 - The issue on a failed reply without an error object describes the first finding and its effect on ADR 0011. [Issue](../issues/jdssc-failed-reply-without-error-object.md)
@@ -1628,6 +1649,13 @@ The fault is [kisoofs_plugin_jdssc_rest_proxy_os_error_reply_resent_every_round]
 No recording shows how often such an error passes on a later attempt. [gap_jdss_rest_os_error_reply_classes](#gap_jdss_rest_os_error_reply_classes)
 A later record, with that evidence, decides whether the resends end or get a count of their own.
 
+### Future work: the result of targets delete with an empty target left
+[Future_work_the_result_of_targets_delete_with_an_empty_target_left](#future-work-the-result-of-targets-delete-with-an-empty-target-left)
+
+The fault is [kisoofs_plugin_jdssc_targets_delete_reports_success_with_empty_target_remaining](#kisoofs_plugin_jdssc_targets_delete_reports_success_with_empty_target_remaining), which [decision 21](#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011) leaves to ADR 0011.
+ADR 0011 follows this document, and does not name `targets delete` yet, so it has to address the case.
+It decides what the command reports when the delete of the empty target is rejected: status 0 with a warning, as with stage 1, or a failure.
+
 ## Advice
 [Advice](#advice)
 
@@ -1661,6 +1689,7 @@ A later record, with that evidence, decides whether the resends end or get a cou
 - 2026-12-23 — The user kept the whole change in the item diffs of this document. [Decision 18](#18-td_adr_item_diffs_hold_whole_change_in_this_record)
 - 2026-12-23 — The user left the guard of the target cleanup to ADR 0011, and the hook of stage 2 keeps the resend of the current code. [Decision 20](#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011)
 - 2026-12-23 — The user saw the result of `targets delete` after a rejected target delete as a matter of ADR 0011, and the bug became a known issue left to it. [Decision 21](#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011)
+- 2026-12-23 — After a review of this document, the user left the run of the cleanup of Testing step 15 to ADR 0011, and asked for a reference to the `targets delete` case under Future work. [Decision 20](#20-td_plugin_jdssc_zombie_cleanup_failed_volume_check_left_to_adr_0011), [Decision 21](#21-td_plugin_jdssc_targets_delete_result_after_rejected_target_delete_left_to_adr_0011)
 
 ## Appendix
 [Appendix](#appendix)
@@ -3247,6 +3276,7 @@ The first two need recordings of the appliance under faults that no test has bro
 | F-16 | Review finding on the REST retries | [Review of commit 4e6281d](../issues/code-review-4e6281d.md#f-16-rest-failover-retry-window-cut-below-joviandss-vip-failover-time) |
 | D1, D10, D11 | Findings of the full code review of v1.0.0 | [Full code review of v1.0.0](../issues/code-review-v1.0.0-full.md) |
 | Issue 10 | Entry of the issue list, on the activation retries | [ISSUES.md](../issues/ISSUES.md#issue-10-activation-retry-ladder-retries-non-retryable-errors) |
+| E-08 | Review finding on the three probe calls that answer absent for any failed reply | [Code review of the error handling of jdssc](../issues/code-review-jdssc-error-handling-and-adr-0010.md#e-08-three-probe-calls-answer-absent-for-any-failed-reply) |
 | E-19 | Review finding on the plain `Exception` that the driver raises | [Code review of the error handling of jdssc](../issues/code-review-jdssc-error-handling-and-adr-0010.md#e-19-the-driver-turns-jdssc-errors-into-plain-exception-at-ten-places) |
 | C-06, C-07, C-08, C-11, C-13, C-14, C-24 | Findings of the consistency review of this document and the spec | [Consistency review](../issues/code-review-adr-0010-and-adr-spec-consistency.md) |
 | JovianDSS 1, JovianDSS 2 | The two appliance releases of the recordings, `jdss1/` and `jdss2/` there | [Recordings README](https://github.com/open-e/jdss-rest-api-spec/blob/d10f693da89b3f0f25790bd275859ecdf69acf2a/empirical/README.md?plain=1#L8-L9) |
@@ -3517,7 +3547,7 @@ What a command does and reports when it leaves an empty target is the subject of
 
 ##### Left to
 
-ADR 0011, on iSCSI targets left empty after a target prefix change. [Related documents](#related-documents)
+ADR 0011, on iSCSI targets left empty after a target prefix change, which follows this document and has to address the case. [Future work: the result of targets delete with an empty target left](#future-work-the-result-of-targets-delete-with-an-empty-target-left)
 It does not name `targets delete` yet.
 It gives a disk delete whose target delete fails a warning and status 0, and leaves the empty target to the cleanup command of its stage 2.
 
@@ -3588,7 +3618,7 @@ The cases were one host with one such reply, and two hosts with one and with fiv
 In each case the current code and the prototype sent the request as often, and the create succeeded.
 A prototype of [aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop](#aopt_plugin_jdssc_rest_proxy_jdss_errors_passed_through_request_loop) raised `JDSSOSException` after the first send in each case.
 
-A later CLI comparison isolated the rejected target DELETE regression to stage 1 and the skipped second-host lookup to stage 2. [Verification against c8462ee](../issues/adr-0010-rest-exception-handling-review.md#verification-against-c8462ee)
+A later CLI comparison isolated the rejected target DELETE regression to stage 1 and the skipped second-host lookup to stage 2 as first proposed. [Verification against c8462ee](../issues/adr-0010-rest-exception-handling-review.md#verification-against-c8462ee)
 
 **The target cleanup after a failed volume lookup.**
 The cleanup was run on one target that holds one LUN of a volume that exists, with the replies to the volume lookup made by hand.
@@ -3604,6 +3634,8 @@ The prototype with the hook of [decision 20](#20-td_plugin_jdssc_zombie_cleanup_
 
 The last three groups are the fault of the cleanup that ADR 0011 takes.
 With the hook as first proposed, the runs of the second and third group ended after one lookup, with the LUN detached and the target deleted.
+Run alone with two hosts, of which the first answers a 500 with `{"error":5}` and the second 200, `is_lun` returned `True` after one send to each host, in the current code and with the prototype.
+With the hook as first proposed it returned `False` after one send.
 
 ### Terms
 [Terms](#terms)
@@ -3618,6 +3650,9 @@ With the hook as first proposed, the runs of the second and third group ended af
 | Python error | any other exception, such as `AttributeError`, `KeyError` or `TypeError` |
 | REST call | a method of the REST client in `rest.py` that sends a request |
 | Request loop | the loop of the proxy that sends a request to each host, in rounds, until one answers. [rest_proxy.py:151–234](../../jdssc/jdssc/jovian_common/rest_proxy.py#L151-L234) |
+| Round | one pass of the request loop over every host. By default 17 rounds, with 3 seconds after each. [rest_proxy.py:44–45](../../jdssc/jdssc/jovian_common/rest_proxy.py#L44-L45) |
+| Attempt | the part of a round that goes to one host: one call of `_send_with_retry`. [rest_proxy.py:252–263](../../jdssc/jdssc/jovian_common/rest_proxy.py#L252-L263) |
+| Send | one HTTP request to a host. An attempt holds one send, or up to five where the reply is not JSON |
 | OS error reply | a code-500 reply of class `opene.tools.scstadmin.ScstAdminError` or `exceptions.OSError` |
 | Share comment fault | the fault of JovianDSS 2 in which a share comment with a newline breaks every later share request |
 | Reply that is not JSON | a reply whose body `json.loads` cannot read, such as an HTML error page or plain text |
@@ -3645,4 +3680,4 @@ With the hook as first proposed, the runs of the second and third group ended af
 | | |
 |---|---|
 | Requirement | Preserve failover and retry counts. Deliver any ordinary HTTP error reply returned by a later host. On retry exhaustion, raise the error of the last attempt of the last round: an OS error, a decode error quoting the start of the body, or a communication failure. [Decision 14](#14-td_plugin_jdssc_rest_proxy_error_of_last_attempt_raised) |
-| Checked against | [Measurements](#measurements) and Testing steps 5, 6, 10, 12 and 15. In a simulation of the cleanup the prototype meets step 15, and the hook as first proposed did not. [Failover finding](#bug_plugin_jdssc_rest_proxy_skips_next_host_on_numeric_error) |
+| Checked against | [Measurements](#measurements) and Testing steps 5, 6, 10, 12 and 15. The prototype meets step 15, and the hook as first proposed did not. [Failover finding](#bug_plugin_jdssc_rest_proxy_skips_next_host_on_numeric_error) |
